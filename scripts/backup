@@ -48,7 +48,7 @@ git config --global --add safe.directory $"/home/$U/$DIR"
 git config --global --add safe.directory /home/team/lotteh-backup-open
 cd /usr/bin
 while read p; do
-  cp /usr/bin/$p /home/$U/$DIR/scripts/$p
+  cp /usr/local/bin/$p /home/$U/$DIR/scripts/$p
 done < /etc/ascripts
 cd /home/$U/$DIR
 date > backup_init_date.txt

@@ -631,8 +631,9 @@ IPS_BEFORE_VERIFY = 100
 ID_VERIFICATION_EXPIRES_DAYS = 30 * 3
 PAGE_LOADS_PER_API_CALL = 20
 CONTENT_RISK_ASSESS_TIMEOUT = 60 * 5
-REDIRECT_URL = 'https://glamgirlx.com/'
-ALT_REDIRECT_URL = 'https://www.youtube.com/watch?v=SRfwnvXRsRk&t=18s'
+REDIRECT_URL = '/kick/reasess/'
+ALT_REDIRECT_URL = '/kick/reasess/'
+# 'https://www.youtube.com/watch?v=SRfwnvXRsRk&t=18s'
 
 # SMS settings
 PHONE_NUMBER = '+12063394443' #'+19705857901'

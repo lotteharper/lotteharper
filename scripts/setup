@@ -28,11 +28,12 @@ sudo cp $DIR/config/ascripts /etc/ascripts
 sudo timedatectl set-timezone "America/Los_Angeles"
 cd $DIR
 # Script setup
+mkdir /usr/local/bin
 while read p; do
-  sudo cp $DIR/scripts/$p /usr/bin/$p
-  sudo chmod a+x /usr/bin/$p
+  sudo cp $DIR/scripts/$p /usr/local/bin/$p
+  sudo chmod a+x /usr/local/bin/$p
 done < $DIR/config/ascripts
-sudo chmod a-x /usr/bin/setup
+sudo chmod a-x /usr/local/bin/setup
 echo "net.ipv4.ip_local_port_range = 1024 65535" | sudo tee -a /etc/sysctl.conf
 sudo sysctl -p
 # Nano config
