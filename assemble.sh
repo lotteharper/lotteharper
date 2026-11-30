@@ -20,12 +20,16 @@ read_files_recursive() {
                 language="bash"
             fi
             if [[ "$ext" != "pyc" && "$ext" != "pb" && "$ext" != "h5" && "$ext" != "xml" && "$ext" != "pt" && "$ext" != "zip" && "$ext" != "onnx" && "$ext" != "ipqs" ]]; then
-                # If it's a file, print the name and content
-                echo "--- File: $item ---"
-                echo $"\`\`\`$language"
-                cat "$item"
-                echo "\`\`\`"
-                echo -e "\n"
+                if [ -f "$item" ] && [ ! -s "$item" ]; then
+                    :
+                elif [ -s "$item" ]; then
+                    # If it's a file, print the name and content
+                    echo "--- File: $item ---"
+                    echo $"\`\`\`$language"
+                    cat "$item"
+                    echo "\`\`\`"
+                    echo -e "\n"
+                fi
             fi
         fi
     done

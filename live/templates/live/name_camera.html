@@ -23,7 +23,7 @@
 <div style="display: flex; justify-content: space-around;">
 <a href="{% url 'live:golivevideo' %}?camera={{ form.instance.name }}" class="btn btn-outline-success">{{ 'Record webcam'|etrans }}</a>
 <a href="{% url 'live:screencast' %}?camera={{ form.instance.name }}" class="btn btn-outline-success">{{ 'Record screencast'|etrans }}</a>
-<a href="{% url 'live:livevideo' request.user.profile.name %}?camera={{ form.instance.name }}" class="btn btn-outline-danger">{{ 'Live video'|etrans }}</a>
+<a href="{% url 'stream:watch' request.user.profile.name %}?camera={{ form.instance.name }}" class="btn btn-outline-danger">{{ 'Live video'|etrans }}</a>
 <a href="{% url 'recordings:recordings' request.user.profile.name %}?camera={{ form.instance.name }}" class="btn btn-outline-danger">{{ 'See recordings'|etrans }}</a>
 </div>
 <a class="btn btn-outline-danger" href="{% url 'users:youtube' %}" title="Authenticate with YouTube to upload video"><i class="bi bi-youtube"></i> Youtube Authentication</a>
