@@ -955,6 +955,8 @@ DEFAULT_CAMERA_NAME = 'private'
 
 LOGIN_EXPIRY_WARNING_MINUTES = 30
 
+CRYPTAPI_VERIFICATION = 'cryptapi-verification=d4ade1af6537ff41d47d444593bf26f1'
+
 # Sentry
 #import sentry_sdk
 #sentry_sdk.init(

@@ -25,4 +25,5 @@ urlpatterns = [
     path('upload/', views.upload_video_api, name='upload'),
     path('site.webmanifest', views.webmanifest, name='webmanifest'),
     path('serviceworker.js', views.service_worker, name='serviceworker'),
+    path('.well-known/cryptapi-verification.txt', views.cryptapi_verification, name='cryptapi-internal-verification'),
 ]

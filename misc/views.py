@@ -8,6 +8,12 @@ from django.views.decorators.cache import patch_cache_control
 from django.views.decorators.vary import vary_on_cookie
 
 @cache_page(60*60*24*30)
+def cryptapi_verification(request):
+    from django.conf import settings
+    from django.http import HttpResponse
+    return HttpResponse(settings.CRYPTAPI_VERIFICATION, content_type="text/plain")
+
+@cache_page(60*60*24*30)
 def llmstxt(request):
     from django.shortcuts import render
     from django.conf import settings
