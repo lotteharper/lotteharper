@@ -12,6 +12,7 @@ import json
 import httpcore
 import httpx
 from httpx import Timeout
+setattr(httpcore, 'SyncHTTPTransport', any)
 
 from googletrans import urls, utils
 from googletrans.gtoken import TokenAcquirer
