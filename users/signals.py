@@ -33,7 +33,7 @@ def user_logged_in_handler(sender, request, user, **kwargs):
     from security.geolocation import get_ip_location, get_country
     latitude, longitude = get_ip_location(ip_address)
     country = None
-    if latitude != None and longitude != None:
+    if (latitude != None) and (longitude != None):
         country = get_country(latitude, longitude)
     UserSession.objects.get_or_create(user=user, ip_address=ip_address[:39] if ip_address else None, session_key=request.session.session_key, user_agent=request.META["HTTP_USER_AGENT"], authorized=False, latitude=latitude, longitude=longitude, country=country)
     if request.user.is_authenticated and not hasattr(request.user, 'security_profile') and isinstance(request.user, User):
