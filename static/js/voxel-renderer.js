@@ -19,6 +19,16 @@ function createVoxelRenderer() {
   const world = new THREE.Group();
   world.scale.x = -1;
   scene.add(world);
+  const selectionBox = new THREE.BoxGeometry(1.005, 1.005, 1.005);
+  const selectionOutline = new THREE.LineSegments(
+    new THREE.EdgesGeometry(selectionBox),
+    new THREE.LineBasicMaterial({ color: 0x000000, depthWrite: false, toneMapped: false })
+  );
+  selectionBox.dispose();
+  selectionOutline.name = "selectionOutline";
+  selectionOutline.visible = false;
+  selectionOutline.renderOrder = 1;
+  world.add(selectionOutline);
   const view = new THREE.PerspectiveCamera(70, 1, 0.1, 150);
   const ambient = new THREE.HemisphereLight(0xb9d8ff, 0x59432b, 0.6);
   const fill = new THREE.AmbientLight(0xd1deef, 0.35);
@@ -581,6 +591,12 @@ function createVoxelRenderer() {
     view.lookAt(view.position.x - Math.sin(yaw) * Math.cos(pitch),
       view.position.y + Math.sin(pitch),
       view.position.z + Math.cos(yaw) * Math.cos(pitch));
+    const selection = raycast();
+    selectionOutline.visible = Boolean(selection);
+    if (selection) {
+      const [x, y, z] = selection.hit;
+      selectionOutline.position.set(x + 0.5, y + 0.5, z + 0.5);
+    }
     updateDoors(frameDeltaMs);
     updateChests(frameDeltaMs);
     updateAvatars(frameDeltaMs);

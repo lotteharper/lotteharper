@@ -61,7 +61,7 @@ def save_video_segment(camera, timestamp, video_id, confirmation_id, content):
             limit = camera.video_length_minutes * 60
             if camera.short_mode:
                 limit = min(limit, settings.LIVE_SHORT_SECONDS)
-            if not recording or recording.frames.count() * settings.LIVE_INTERVAL / 1000 >= limit:
+            if (not recording) or (recording.frames.count() * settings.LIVE_INTERVAL / 1000 >= limit):
                 recording = VideoRecording.objects.create(
                     user=camera.user, camera=camera.name, last_frame=timezone.now(), camera_id=video_id
                 )

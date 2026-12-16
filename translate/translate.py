@@ -37,6 +37,7 @@ import asyncio
 from googletrans import Translator
 
 def trans(src, target, segments):
+    return segments # override
     content = ','.join(segments)
     import hashlib
     from django.core.cache import cache
@@ -74,6 +75,7 @@ def trans(src, target, segments):
 
 
 def translate(request, content, target=None, src=None):
+    return content # override
     import time
     import hashlib
     from django.core.cache import cache
@@ -153,6 +155,7 @@ def translate(request, content, target=None, src=None):
     return text
 
 def translate_html(request, html, target=None, src=None):
+    return html # override
     import asyncio
     import hashlib
     import traceback
@@ -387,6 +390,7 @@ def make_batches(strings, max_len=MAX_TRANS):
 
 
 def translate_multiple(request, split, target=None, src=None):
+    return split
     from .models import CachedTranslation
     from feed.middleware import get_current_request
     import ast

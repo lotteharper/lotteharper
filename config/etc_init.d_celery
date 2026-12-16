@@ -11,7 +11,7 @@
 # here we have a single node
 #CELERYD_NODES="w1 w2"
 # or we could have three nodes:
-CELERYD_NODES="w1 w2"
+CELERYD_NODES="w1 w2 w3 w4"
 
 # Absolute or relative path to the 'celery' command:
 CELERY_BIN="/home/team/lotteh/venv"

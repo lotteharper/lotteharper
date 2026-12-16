@@ -8,7 +8,7 @@
     <a style="position: relative; z-index: 1;" class="navbar-brand" href="{% url 'misc:blog' %}" title="{{ 'The Homepage'|etrans }}" rel="nofollow">
 	<img src="{{ icon_url }}" alt="{{ the_site_name }}" width="30" height="30" style="border-radius: 50%;">
 	<i style="color: {% if darkmode %}white{% else %}black{% endif %} !important;">{{ the_site_name }}</i>
-	<small class="nav-title" style="color: red !important; position: absolute; top: 20px; left: 45px; z-index: 2; font-size: 10px;">{{ the_site_name|etranslang:"ja" }}</small>
+<!--	<small class="nav-title" style="color: red !important; position: absolute; top: 20px; left: 45px; z-index: 2; font-size: 10px;">{{ the_site_name|etranslang:"ja" }}</small>-->
     </a>
     {% endif %}
     <button class="navbar-toggler ms-auto" type="button" data-bs-toggle="collapse" data-bs-target="#navbarSupportedContent" data-bs-auto-close="true" data-bs-toggle="dropdown" aria-controls="navbarScroll" aria-expanded="false" aria-label="{{ 'Toggle navigation'|etrans }}">
