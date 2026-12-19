@@ -1,4 +1,4 @@
-5
+6
 12
 https://github.com/lotteharper/lotteharper.git
 6s/GIT_REPO.*/GIT_REPO="https:\/\/github.com\/lotteharper\/lotteharper.git"/g
@@ -17,8 +17,14 @@ tensorrt-cu12
 tensorrt-cu12-bindings
 tensorrt-cu12-libs
 Reinitialized existing Git repository in /home/team/lotteh/.git/
-[main afc3e71] open source
- 12 files changed, 12 insertions(+), 12 deletions(-)
+[main 69f1987] open source
+ 37 files changed, 42 insertions(+), 28 deletions(-)
+ create mode 100644 media/audio/fingerprints/0860e714-5650-4cc7-bd1e-f2c8472aba95.npy
+ create mode 100644 media/audio/fingerprints/16bf05a6-7bcf-4d5d-894d-6b8b8e49b7ec.npy
+ create mode 100644 media/audio/fingerprints/9a697693-9abe-4761-ab1c-155b4cba37e8.npy
+ create mode 100644 media/audio/fingerprints/fa132660-99d5-4c7e-a00f-2156d750bac6.npy
+ mode change 100755 => 100644 security/__pycache__/apis.cpython-312.pyc
+ mode change 100755 => 100644 security/__pycache__/signing.cpython-312.pyc
 branch 'main' set up to track 'originlab/main'.
 sending incremental file list
 ./
