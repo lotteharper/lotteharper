@@ -44,13 +44,149 @@ function createVoxelRenderer() {
 
   const celestialGeometry = new THREE.CircleGeometry(5, 32);
   const sunDisc = new THREE.Mesh(celestialGeometry,
-    new THREE.MeshBasicMaterial({ color: 0xffe27a, toneMapped: false, depthWrite: false }));
+    new THREE.MeshBasicMaterial({ color: 0xffe27a, toneMapped: false, depthWrite: false, transparent: true }));
   const moonDisc = new THREE.Mesh(celestialGeometry,
-    new THREE.MeshBasicMaterial({ color: 0xdce6f5, toneMapped: false, depthWrite: false }));
+    new THREE.MeshBasicMaterial({ color: 0xdce6f5, toneMapped: false, depthWrite: false, transparent: true }));
   sunDisc.name = "sunDisc";
   moonDisc.name = "moonDisc";
+  sunDisc.renderOrder = moonDisc.renderOrder = -2;
   scene.add(sunDisc, moonDisc);
+  const sunDayColor = new THREE.Color(0xffe27a);
+  const sunHorizonColor = new THREE.Color(0xff773f);
   const skyDirection = new THREE.Vector3();
+  const skyDome = new THREE.Mesh(
+    new THREE.SphereGeometry(120, 32, 16),
+    new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false, depthTest: false, toneMapped: false,
+      uniforms: {
+        daylight: { value: 0 },
+        twilight: { value: 0 },
+        sunDirection: { value: new THREE.Vector3() },
+        nightZenith: { value: new THREE.Color(0x263957) },
+        nightHorizon: { value: new THREE.Color(0x344961) },
+        dayZenith: { value: new THREE.Color(0x79b9eb) },
+        dayHorizon: { value: new THREE.Color(0xc5e2f4) },
+        sunsetRed: { value: new THREE.Color(0xdf552e) },
+        sunsetYellow: { value: new THREE.Color(0xffc15c) }
+      },
+      vertexShader: `
+        varying vec3 skyPosition;
+        void main() {
+          skyPosition = position;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float daylight;
+        uniform float twilight;
+        uniform vec3 sunDirection;
+        uniform vec3 nightZenith;
+        uniform vec3 nightHorizon;
+        uniform vec3 dayZenith;
+        uniform vec3 dayHorizon;
+        uniform vec3 sunsetRed;
+        uniform vec3 sunsetYellow;
+        varying vec3 skyPosition;
+        void main() {
+          vec3 direction = normalize(skyPosition);
+          float height = max(direction.y, 0.0);
+          float horizon = 1.0 - smoothstep(0.0, 0.7, height);
+          vec3 night = mix(nightZenith, nightHorizon, horizon);
+          vec3 day = mix(dayZenith, dayHorizon, horizon);
+          vec3 color = mix(night, day, daylight);
+          vec2 horizontal = direction.xz / max(length(direction.xz), 0.0001);
+          float towardSun = max(dot(horizontal, normalize(sunDirection.xz)), 0.0);
+          float glow = twilight * pow(towardSun, 2.0) * (1.0 - smoothstep(0.0, 0.55, height));
+          vec3 warm = mix(sunsetYellow, sunsetRed, smoothstep(0.02, 0.35, height));
+          color = mix(color, warm, glow * 0.9);
+          gl_FragColor = vec4(color, 1.0);
+          #include <colorspace_fragment>
+        }
+      `
+    })
+  );
+  skyDome.name = "skyDome";
+  skyDome.renderOrder = -1000;
+  skyDome.frustumCulled = false;
+  scene.add(skyDome);
+
+  // Keep the pattern stable between frames without affecting game randomness.
+  let skySeed = 123456;
+  const skyRandom = () => {
+    skySeed = (Math.imul(skySeed, 1664525) + 1013904223) >>> 0;
+    return skySeed / 4294967296;
+  };
+  const skyPoint = (radius, minY, maxY) => {
+    const y = minY + skyRandom() * (maxY - minY);
+    const azimuth = skyRandom() * Math.PI * 2;
+    const horizontal = Math.sqrt(1 - y * y);
+    return new THREE.Vector3(Math.cos(azimuth) * horizontal, y, Math.sin(azimuth) * horizontal)
+      .multiplyScalar(radius);
+  };
+  const starPositions = [];
+  const starSizes = [];
+  for (let i = 0; i < 240; i++) {
+    starPositions.push(...skyPoint(110, 0.02, 1).toArray());
+    starSizes.push(1.2 + skyRandom() * 2.2);
+  }
+  const starGeometry = new THREE.BufferGeometry();
+  starGeometry.setAttribute("position", new THREE.Float32BufferAttribute(starPositions, 3));
+  starGeometry.setAttribute("size", new THREE.Float32BufferAttribute(starSizes, 1));
+  const stars = new THREE.Points(starGeometry, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, toneMapped: false,
+    uniforms: { opacity: { value: 0 }, pixelRatio: { value: renderer.getPixelRatio() } },
+    vertexShader: `
+      attribute float size;
+      uniform float pixelRatio;
+      void main() {
+        gl_PointSize = size * pixelRatio;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float opacity;
+      void main() {
+        gl_FragColor = vec4(0.94, 0.96, 1.0, opacity);
+        #include <colorspace_fragment>
+      }
+    `
+  }));
+  stars.name = "stars";
+  stars.renderOrder = -3;
+  stars.frustumCulled = false;
+  scene.add(stars);
+
+  const cloudVertices = [];
+  for (let i = 0; i < 28; i++) {
+    const center = skyPoint(90, 0.12, 0.96);
+    const normal = center.clone().normalize();
+    const right = new THREE.Vector3(0, 1, 0).cross(normal).normalize();
+    const up = normal.clone().cross(right).normalize();
+    const width = 5 + skyRandom() * 7;
+    const height = 2 + skyRandom() * 2;
+    const addStrip = (left, bottom, rightEdge, top) => {
+      const corner = (x, y) => center.clone().addScaledVector(right, x * width)
+        .addScaledVector(up, y * height).toArray();
+      const a = corner(left, bottom), b = corner(rightEdge, bottom);
+      const c = corner(rightEdge, top), d = corner(left, top);
+      cloudVertices.push(...a, ...b, ...c, ...a, ...c, ...d);
+    };
+    addStrip(-0.5, -0.5, 0.5, -0.15);
+    addStrip(-0.42, -0.15, 0.4, 0.2);
+    addStrip(-0.25, 0.2, 0.2, 0.5);
+  }
+  const cloudGeometry = new THREE.BufferGeometry();
+  cloudGeometry.setAttribute("position", new THREE.Float32BufferAttribute(cloudVertices, 3));
+  const clouds = new THREE.Mesh(cloudGeometry, new THREE.MeshBasicMaterial({
+    color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.85,
+    depthWrite: false, toneMapped: false
+  }));
+  clouds.name = "clouds";
+  clouds.renderOrder = -1;
+  clouds.frustumCulled = false;
+  scene.add(clouds);
+  const nightCloudColor = new THREE.Color(0x71819b);
+  const dayCloudColor = new THREE.Color(0xffffff);
 
   const torchLights = new Map();
   const terrainMaterial = new THREE.MeshLambertMaterial({
@@ -68,9 +204,18 @@ function createVoxelRenderer() {
   const avatarBodyGeometry = new THREE.BoxGeometry(0.65, 0.85, 0.4);
   const avatarHeadGeometry = new THREE.BoxGeometry(0.42, 0.42, 0.42);
   const avatarEyeGeometry = new THREE.BoxGeometry(0.055, 0.065, 0.01);
+  const avatarArmGeometry = new THREE.BoxGeometry(0.2, 0.6, 0.24);
+  const avatarLegGeometry = new THREE.BoxGeometry(0.26, 0.48, 0.3);
+  const avatarCapGeometry = new THREE.BoxGeometry(0.44, 0.15, 0.44);
+  const avatarLeggingsGeometry = new THREE.BoxGeometry(0.28, 0.28, 0.32);
+  const avatarBootGeometry = new THREE.BoxGeometry(0.29, 0.2, 0.33);
   const doorGeometry = new THREE.BoxGeometry(1, 1, DOOR_THICKNESS);
   const avatarHeadMaterial = new THREE.MeshLambertMaterial({ color: 0xe4bd96 });
   const avatarEyeMaterial = new THREE.MeshLambertMaterial({ color: 0x29211e });
+  const avatarLegMaterial = new THREE.MeshLambertMaterial({ color: 0x394659 });
+  const armorMaterials = Object.fromEntries(Object.keys(ARMOR_TIERS).map(tier =>
+    [tier, new THREE.MeshLambertMaterial({ color: ITEM_DEFINITIONS[`${tier}_ore`].color })]
+  ));
   const arrowShaftGeometry = new THREE.BoxGeometry(0.06, 0.06, 0.7);
   const arrowTipGeometry = new THREE.ConeGeometry(0.09, 0.18, 4);
   const arrowFletchingGeometry = new THREE.BoxGeometry(0.18, 0.18, 0.12);
@@ -347,6 +492,7 @@ function createVoxelRenderer() {
       if (!remotePlayers.has(id)) {
         world.remove(avatar.group);
         avatar.material.dispose();
+        if (avatar.held) avatar.held.material.dispose();
         if (avatar.nametag) {
           scene.remove(avatar.nametag);
           avatar.nametag.material.map.dispose();
@@ -368,6 +514,9 @@ function createVoxelRenderer() {
         const body = new THREE.Mesh(avatarBodyGeometry, material);
         const neck = new THREE.Group();
         const head = new THREE.Mesh(avatarHeadGeometry, avatarHeadMaterial);
+        const cap = new THREE.Mesh(avatarCapGeometry, avatarHeadMaterial);
+        cap.position.y = 0.35;
+        cap.visible = false;
         body.position.y = 0.85;
         neck.position.y = 1.29;
         head.position.y = 0.21;
@@ -377,13 +526,118 @@ function createVoxelRenderer() {
           head.add(eye);
         }
         body.castShadow = head.castShadow = true;
-        neck.add(head);
+        neck.add(head, cap);
         group.add(body, neck);
+        const arms = [-1, 1].map(side => {
+          const pivot = new THREE.Group();
+          pivot.position.set(side * 0.43, 1.22, 0);
+          const arm = new THREE.Mesh(avatarArmGeometry, material);
+          arm.position.y = -0.3;
+          arm.castShadow = true;
+          pivot.add(arm);
+          group.add(pivot);
+          return pivot;
+        });
+        const legs = [-1, 1].map(side => {
+          const pivot = new THREE.Group();
+          pivot.position.set(side * 0.17, 0.48, 0);
+          const leg = new THREE.Mesh(avatarLegGeometry, avatarLegMaterial);
+          leg.position.y = -0.24;
+          leg.castShadow = true;
+          pivot.add(leg);
+          const leggings = new THREE.Mesh(avatarLeggingsGeometry, avatarLegMaterial);
+          leggings.position.y = -0.14;
+          leggings.visible = false;
+          pivot.add(leggings);
+          const boot = new THREE.Mesh(avatarBootGeometry, avatarLegMaterial);
+          boot.position.y = -0.38;
+          boot.visible = false;
+          pivot.add(boot);
+          group.add(pivot);
+          return pivot;
+        });
         world.add(group);
         group.rotation.y = Math.atan2(Math.sin(yaw), Math.cos(yaw));
         neck.rotation.x = -pitch;
-        avatar = { group, neck, material };
+        avatar = { group, body, cap, neck, material, arms, legs, phase: 0, movingFor: 0,
+          lastX: position.x, lastZ: position.z };
         avatars.set(id, avatar);
+      }
+      if (Math.hypot(position.x - avatar.lastX, position.z - avatar.lastZ) > 0.001) {
+        avatar.movingFor = 200;
+      } else {
+        avatar.movingFor = Math.max(0, avatar.movingFor - dt);
+      }
+      avatar.lastX = position.x;
+      avatar.lastZ = position.z;
+      avatar.phase += Math.max(0, dt) / 1000;
+      const walking = avatar.movingFor > 0;
+      const swing = walking ? Math.sin(avatar.phase * 9) * 0.6 : 0;
+      const idle = Math.sin(avatar.phase * 2) * 0.07;
+      avatar.legs[0].rotation.x = swing;
+      avatar.legs[1].rotation.x = -swing;
+      avatar.arms[0].rotation.x = -swing + idle;
+      avatar.arms[1].rotation.x = swing - idle;
+      const equipped = Array.isArray(position.armor) ? position.armor : [];
+      const armorMaterial = index => {
+        const type = equipped[index];
+        if (typeof type !== "string" || !type.endsWith(`_${ARMOR_PARTS[index]}`)) return null;
+        const tier = type.slice(0, -ARMOR_PARTS[index].length - 1);
+        return Object.hasOwn(armorMaterials, tier) ? armorMaterials[tier] : null;
+      };
+      const capMaterial = armorMaterial(0);
+      avatar.cap.visible = !!capMaterial;
+      if (capMaterial) avatar.cap.material = capMaterial;
+      const chestMaterial = armorMaterial(1) || avatar.material;
+      avatar.body.material = chestMaterial;
+      for (const arm of avatar.arms) arm.children[0].material = chestMaterial;
+      for (const [index, childIndex] of [[2, 1], [3, 2]]) {
+        const material = armorMaterial(index);
+        for (const leg of avatar.legs) {
+          const piece = leg.children[childIndex];
+          piece.visible = !!material;
+          if (material) piece.material = material;
+        }
+      }
+      const heldType = typeof position.held === "string" && ITEM_DEFINITIONS[position.held]
+        ? position.held : null;
+      if (avatar.heldType !== heldType) {
+        if (avatar.held) {
+          avatar.arms[1].remove(avatar.held);
+          avatar.held.material.dispose();
+          avatar.held = null;
+        }
+        avatar.heldType = heldType;
+        if (heldType) {
+          let texture = dropTextures.get(`held:${heldType}`);
+          if (!texture) {
+            const image = document.createElement("canvas");
+            image.width = image.height = 128;
+            const context = image.getContext("2d");
+            const icon = itemIcon(heldType);
+            if (icon) {
+              context.font = "96px sans-serif";
+              context.textAlign = "center";
+              context.textBaseline = "middle";
+              context.fillText(icon, 64, 68);
+            } else {
+              context.fillStyle = ITEM_DEFINITIONS[heldType].color;
+              context.fillRect(22, 22, 84, 84);
+              context.strokeStyle = "#333";
+              context.lineWidth = 5;
+              context.strokeRect(22, 22, 84, 84);
+            }
+            texture = new THREE.CanvasTexture(image);
+            texture.colorSpace = THREE.SRGBColorSpace;
+            dropTextures.set(`held:${heldType}`, texture);
+          }
+          avatar.held = new THREE.Sprite(new THREE.SpriteMaterial({
+            map: texture, transparent: true, depthWrite: false, toneMapped: false
+          }));
+          avatar.held.position.set(0, -0.62, 0.12);
+          avatar.held.scale.set(0.48, 0.48, 1);
+          avatar.arms[1].add(avatar.held);
+        }
       }
       avatar.group.position.set(position.x, position.y, position.z);
       const blend = 1 - Math.exp(-Math.max(0, dt) / 100);
@@ -521,6 +775,18 @@ function createVoxelRenderer() {
     skyDirection.set(-Math.cos(angle), Math.sin(angle), 0.5).normalize().multiplyScalar(100);
     sunDisc.position.copy(view.position).add(skyDirection);
     moonDisc.position.copy(view.position).sub(skyDirection);
+    skyDome.position.copy(view.position);
+    stars.position.copy(view.position);
+    stars.visible = Math.sin(angle) < 0;
+    stars.material.uniforms.opacity.value = Math.min(1, moonAmount * 3);
+    clouds.position.copy(view.position);
+    clouds.material.color.copy(nightCloudColor).lerp(dayCloudColor, twilight * (0.35 + daylight * 0.65));
+    skyDome.material.uniforms.sunDirection.value.copy(skyDirection).normalize();
+    skyDome.material.uniforms.daylight.value = twilight * (0.35 + daylight * 0.65);
+    skyDome.material.uniforms.twilight.value =
+      Math.pow(Math.max(0, 1 - Math.abs(Math.sin(angle)) / 0.32), 1.5);
+    sunDisc.material.color.copy(sunDayColor).lerp(
+      sunHorizonColor, skyDome.material.uniforms.twilight.value);
     sunDisc.visible = Math.sin(angle) >= 0;
     moonDisc.visible = Math.sin(angle) < 0;
     sunDisc.lookAt(view.position);

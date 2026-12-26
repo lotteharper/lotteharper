@@ -47,6 +47,9 @@ ITEM_TYPES.update(
     for tier in ("wood", "stone", "copper", "iron", "gold", "diamond")
     for tool in ("shovel", "sword")
 )
+ARMOR_PARTS = ("cap", "chestplate", "leggings", "boots")
+ARMOR_TIERS = ("copper", "iron", "gold", "diamond")
+ITEM_TYPES.update(f"{tier}_{part}" for tier in ARMOR_TIERS for part in ARMOR_PARTS)
 
 
 def clean_vector(value):
@@ -96,6 +99,22 @@ def clean_position(value):
             return None
         position[name] = max(-1_000_000.0, min(1_000_000.0, float(number)))
 
+    if "held" in value:
+        held = value["held"]
+        if held is not None and (not isinstance(held, str) or held not in ITEM_TYPES):
+            return None
+        position["held"] = held
+    if "armor" in value:
+        armor = value["armor"]
+        if not isinstance(armor, list) or len(armor) != len(ARMOR_PARTS):
+            return None
+        for item, part in zip(armor, ARMOR_PARTS):
+            if item is not None and (
+                not isinstance(item, str)
+                or item not in {f"{tier}_{part}" for tier in ARMOR_TIERS}
+            ):
+                return None
+        position["armor"] = armor[:]
     return position
 
 
@@ -118,12 +137,12 @@ def clean_item(value):
 
 
 def clean_inventory(value):
-    if not isinstance(value, list) or len(value) != 27:
+    if not isinstance(value, list) or len(value) not in (27, 31):
         return None
 
     result = []
 
-    for slot in value:
+    for index, slot in enumerate(value):
         if slot is None:
             result.append(None)
             continue
@@ -143,6 +162,11 @@ def clean_inventory(value):
             "count": slot.get("count"),
         })
         if cleaned is None:
+            return None
+        if index >= 27 and (
+            cleaned["count"] != 1
+            or cleaned["type"] not in {f"{tier}_{ARMOR_PARTS[index - 27]}" for tier in ARMOR_TIERS}
+        ):
             return None
         result.append(cleaned)
 
@@ -743,10 +767,10 @@ class WorldConsumer(AsyncWebsocketConsumer):
             inventory = clean_inventory(player.inventory)
             if inventory is None:
                 return None
-            slot = next((item for item in inventory
+            slot = next((item for item in inventory[:27]
                          if item and item["type"] == "arrows" and item["count"] < 64), None)
             if slot is None:
-                index = next((i for i, item in enumerate(inventory) if item is None), None)
+                index = next((i for i, item in enumerate(inventory[:27]) if item is None), None)
                 if index is None:
                     return None
                 inventory[index] = {"type": "arrows", "color": "#d5d5d5", "count": 1}
@@ -812,10 +836,10 @@ class WorldConsumer(AsyncWebsocketConsumer):
             inventory = clean_inventory(player.inventory)
             if inventory is None:
                 return None
-            slot = next((item for item in inventory if item and
+            slot = next((item for item in inventory[:27] if item and
                          item["type"] == drop.item_type and item["count"] < 64), None)
             if slot is None:
-                index = next((i for i, item in enumerate(inventory) if item is None), None)
+                index = next((i for i, item in enumerate(inventory[:27]) if item is None), None)
                 if index is None:
                     return None
                 inventory[index] = {"type": drop.item_type, "color": DROP_COLORS[drop.item_type],

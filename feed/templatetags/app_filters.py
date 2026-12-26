@@ -52,10 +52,6 @@ def get_flag_by_name(country_name):
 def getflag(country):
     return get_flag_by_name(country)
 
-@register.filter('detrans')
-def detrans(input):
-    return input
-
 @register.filter('parsevideowidth')
 def parsevideowidth(input):
     return input.split('x')[0]
@@ -194,20 +190,27 @@ def urltouri(input):
     import urllib.parse
     return urllib.parse.quote_plus(input)
 
+@register.filter('detrans')
+def detrans(input):
+    return input
+
 @register.filter('translang')
 def translang(content, target):
+    return content
     from translate.translate import translate_html
     from feed.middleware import get_current_request
     return translate_html(get_current_request(), content, target=target)
 
 @register.filter('etranslang')
 def etranslang(content, target):
+#    return content
     from translate.translate import translate, translate_html
     from feed.middleware import get_current_request
     return translate(get_current_request(), content, target=target, src='en')
 
 @register.filter('transpost')
 def transpost(target):
+    return content
     from translate.translate import translate_html
     from feed.middleware import get_current_request
     from feed.models import Post
@@ -217,6 +220,7 @@ def transpost(target):
 
 @register.filter('transauthor')
 def transauthor(content, target):
+    return content
     from translate.translate import translate_html
     from feed.middleware import get_current_request
     from feed.models import Post
@@ -226,6 +230,7 @@ def transauthor(content, target):
 
 @register.filter('transmsg')
 def transmsg(target):
+    return content
     from translate.translate import translate_html
     from feed.middleware import get_current_request
     from chat.models import Message
@@ -235,6 +240,7 @@ def transmsg(target):
 
 @register.filter('transbio')
 def transbio(target):
+    return content
     from translate.translate import translate_html
     from feed.middleware import get_current_request
     from users.models import Profile
@@ -255,6 +261,7 @@ class TransNode(template.Node):
 
     def render(self, context):
         output = self.nodelist.render(context)
+        output
         from translate.translate import translate_html
         from feed.middleware import get_current_request
         target = get_current_request().user.profile.preferred_language if hasattr(get_current_request(), 'user') and hasattr(get_current_request().user, 'profile') and not get_current_request().GET.get('lang', False) else get_current_request().LANGUAGE_CODE if get_current_request() and not get_current_request().GET.get('lang') else get_current_request().GET.get('lang') if get_current_request() and get_current_request().GET.get('lang', None) else settings.DEFAULT_LANG
@@ -277,12 +284,14 @@ def updateurlparam(context, key, val):
 
 @register.filter('trans')
 def trans(content):
+    return content
     from translate.translate import translate
     from feed.middleware import get_current_request
     return translate(get_current_request(), content)
 
 @register.filter('etrans')
 def etrans(content):
+    return content
     from translate.translate import translate
     from feed.middleware import get_current_request
     from django.conf import settings
@@ -308,6 +317,7 @@ def meetingmessagetrans(message_id):
 
 @register.filter('stretrans')
 def stretrans(content):
+    return content
     from translate.translate import translate
     from feed.middleware import get_current_request
     from django.conf import settings

@@ -252,6 +252,43 @@
       gap: 4px;
     }
 
+    #armorGrid { display: flex; flex-wrap: wrap; gap: 6px; }
+    #armorGrid button {
+      min-width: 90px; padding: 8px; color: white; background: #51483d;
+      border: 1px solid #a79880; border-radius: 4px; cursor: pointer;
+    }
+    #armorPreview { position: relative; width: 100px; height: 150px; margin: 8px 0; }
+    #armorPreview span { position: absolute; box-sizing: border-box; border: 1px solid #29211e; }
+    #armorPreview .head { left: 35px; top: 0; width: 30px; height: 30px; background: #e4bd96; }
+    #armorPreview .cap { left: 34px; top: 0; width: 32px; height: 10px; background: var(--cap); }
+    #armorPreview .body { left: 29px; top: 30px; width: 42px; height: 53px; background: var(--chestplate, #51759b); }
+    #armorPreview .arm { top: 30px; width: 14px; height: 48px; background: var(--chestplate, #51759b); }
+    #armorPreview .arm.left { left: 14px; }
+    #armorPreview .arm.right { right: 14px; }
+    #armorPreview .leg { top: 83px; width: 20px; height: 45px; background: var(--leggings, #394659); }
+    #armorPreview .leg.left { left: 29px; }
+    #armorPreview .leg.right { right: 29px; }
+    #armorPreview .boot { top: 111px; width: 20px; height: 17px; background: var(--boots); }
+    #armorPreview .boot.left { left: 29px; }
+    #armorPreview .boot.right { right: 29px; }
+    #armorStatus { font-size: 13px; line-height: 1.4; }
+    #heldItem {
+      position: fixed; right: 5%; bottom: 90px; z-index: 3;
+      width: 110px; height: 110px; color: white; pointer-events: none;
+      text-align: center; font-size: 13px; text-shadow: 1px 1px 3px black;
+      transform-origin: bottom right; animation: handIdle 3s ease-in-out infinite;
+    }
+    #heldItem.walking { animation: handWalk .65s ease-in-out infinite alternate; }
+    @keyframes handIdle { 50% { transform: rotate(3deg); } }
+    @keyframes handWalk { from { transform: rotate(-8deg) translateY(3px); } to { transform: rotate(8deg) translateY(-4px); } }
+    #heldItem::before {
+      content: ""; position: absolute; width: 40px; height: 70px;
+      right: 5px; bottom: -30px; border: 3px solid #a87d59;
+      border-radius: 12px; background: #e4bd96; transform: rotate(25deg);
+    }
+    #heldItemIcon { position: relative; display: block; font-size: 60px; line-height: 75px; }
+    #heldItemName { position: relative; }
+
     .slot {
       position: relative;
       box-sizing: border-box;
@@ -669,6 +706,7 @@
   <div id="crosshair" aria-hidden="true"></div>
   <div id="toast" role="status" aria-live="polite"></div>
   <div id="itemTooltip" role="status" aria-live="polite"></div>
+  <div id="heldItem" aria-label="Held item" hidden><span id="heldItemIcon"></span><span id="heldItemName"></span></div>
 
   <div id="touchControls" aria-label="Touch game controls">
     <div id="moveStick" class="touch-stick" aria-label="Movement joystick">
@@ -695,6 +733,18 @@
     <h2 id="inventoryTitle">Inventory — drag or select a slot</h2>
     <div id="inventorySelectionTooltip" role="status" aria-live="polite"></div>
     <div id="inventoryGrid"></div>
+    <section class="craftingPanel" aria-label="Armor">
+      <h3>Armor</h3>
+      <p class="craftGuide">Select an armor item in the hotbar, then click its slot to equip it. Click an equipped slot to remove it.</p>
+      <div id="armorPreview" aria-hidden="true">
+        <span class="head"></span><span class="cap" hidden></span>
+        <span class="body"></span><span class="arm left"></span><span class="arm right"></span>
+        <span class="leg left"></span><span class="leg right"></span>
+        <span class="boot left" hidden></span><span class="boot right" hidden></span>
+      </div>
+      <div id="armorGrid"></div>
+      <p id="armorStatus" role="status" aria-live="polite"></p>
+    </section>
     <section class="craftingPanel">
       <h3>Crafting</h3>
       <p id="craftGuide" class="craftGuide"></p>
@@ -733,6 +783,9 @@
     const timeOfDayElement = document.getElementById("timeOfDay");
     const healthBarElement = document.getElementById("healthBar");
     const inventoryGrid = document.getElementById("inventoryGrid");
+    const armorGrid = document.getElementById("armorGrid");
+    const armorStatus = document.getElementById("armorStatus");
+    const heldItemElement = document.getElementById("heldItem");
     const craftingRecipesElement = document.getElementById("craftingRecipes");
     const craftStatusElement = document.getElementById("craftStatus");
     const controllerStatus = document.getElementById("controllerStatus");
@@ -967,6 +1020,24 @@
       ITEM_DEFINITIONS[`${tier}_sword`] = { name: `${tier[0].toUpperCase() + tier.slice(1)} Sword`, color: ITEM_DEFINITIONS[`${tier}_pickaxe`]?.color || "#9aa" };
     }
     ITEM_DEFINITIONS.bow = { name: "Bow", color: "#9b6738" };
+    const ARMOR_PARTS = ["cap", "chestplate", "leggings", "boots"];
+    const ARMOR_WEIGHTS = [1, 2, 2, 1];
+    const ARMOR_TIERS = { copper: 2, iron: 4, gold: 6, diamond: 8 };
+    for (const tier of Object.keys(ARMOR_TIERS)) {
+      for (const part of ARMOR_PARTS) {
+        ITEM_DEFINITIONS[`${tier}_${part}`] = {
+          name: `${tier[0].toUpperCase() + tier.slice(1)} ${part[0].toUpperCase() + part.slice(1)}`,
+          color: ITEM_DEFINITIONS[`${tier}_ore`].color
+        };
+      }
+    }
+
+    function armorProtection(type) {
+      if (typeof type !== "string") return 0;
+      const [tier, part] = type.split("_");
+      const index = ARMOR_PARTS.indexOf(part);
+      return index < 0 || !ARMOR_TIERS[tier] ? 0 : ARMOR_TIERS[tier] * ARMOR_WEIGHTS[index];
+    }
 
     // ---------------------------------------------------------------------
     // Tool tiers and ore requirements
@@ -1019,7 +1090,9 @@
       if (type === "sapling") return "🌱";
       if (type === "apple") return "🍎";
       if (type === "arrows") return "➶";
-      if (!isToolType(type)) return type === "bow" ? "🏹" : "";
+      if (type === "bow") return "🏹";
+      if (armorProtection(type)) return "🛡";
+      if (!isToolType(type)) return "";
       if (/_axe$/.test(type)) return "🪓";
       if (/_shovel$/.test(type)) return "🛠";
       if (/_sword$/.test(type)) return "⚔";
@@ -1027,6 +1100,7 @@
     }
 
     function itemInfoText(type) {
+      if (armorProtection(type)) return `${armorProtection(type)}% protection`;
       if (type in PICKAXE_TIERS) {
         return `Pickaxe tier ${PICKAXE_TIERS[type]} of ${Math.max(...Object.values(PICKAXE_TIERS))}`;
       }
@@ -1116,6 +1190,13 @@
           { id: `${tier}_sword`, label: `${tier[0].toUpperCase() + tier.slice(1)} Sword`, ingredients: { [material]: 2, sticks: 1 }, output: { type: `${tier}_sword`, count: 1 } }
         ];
       }),
+      ...Object.keys(ARMOR_TIERS).flatMap(tier =>
+        ARMOR_PARTS.map((part, index) => ({
+          id: `${tier}_${part}`, label: ITEM_DEFINITIONS[`${tier}_${part}`].name,
+          ingredients: { [`${tier}_ore`]: [5, 8, 7, 4][index] },
+          output: { type: `${tier}_${part}`, count: 1 }
+        }))
+      ),
       { id: "bow", label: "Bow", ingredients: { planks: 3, sticks: 3 }, output: { type: "bow", count: 1 } },
       { id: "arrows", label: "4 Arrows", ingredients: { stone: 1, sticks: 1 }, output: { type: "arrows", count: 4 } },
       { id: "bucket_copper", label: "Bucket", ingredients: { copper_ore: 3 }, output: { type: "bucket", count: 1 } },
@@ -1729,6 +1810,7 @@
     // Game state
     // ---------------------------------------------------------------------
     const inventory = Array.from({ length: 27 }, () => null);
+    const armor = Array.from({ length: 4 }, () => null);
     const chestContents = new Map();
     const pendingContainerUpdates = new Map();
     const keys = Object.create(null);
@@ -1755,10 +1837,12 @@
       healthBarElement.style.color = playerHealth <= 5 ? "#ff4b4b" : "#ff9a9a";
     }
 
-    function takeDamage(amount) {
+    function takeDamage(amount, protectedHit = false) {
       const now = performance.now();
       if (now - lastDamageAt < 650 || playerHealth <= 0) return;
       lastDamageAt = now;
+      if (protectedHit) amount *= 1 - armor.reduce((sum, item) =>
+        sum + armorProtection(item?.type), 0) / 100;
       playerHealth = Math.max(0, playerHealth - amount);
       updateHealthBar();
       if (playerHealth === 0) {
@@ -2110,7 +2194,7 @@
     // Inventory and crafting
     // ---------------------------------------------------------------------
     function inventoryPayload() {
-      return inventory.map(item =>
+      return [...inventory, ...armor].map(item =>
         item
           ? {
               type: item.type || itemTypeFromColor(item.color),
@@ -2469,6 +2553,11 @@
 
     function renderInventory() {
       const selectedItem = inventory[selectedSlot];
+      const heldType = selectedItem && (selectedItem.type || itemTypeFromColor(selectedItem.color));
+      heldItemElement.hidden = !heldType;
+      document.getElementById("heldItemIcon").textContent = heldType ? itemIcon(heldType) || "■" : "";
+      document.getElementById("heldItemIcon").style.color = heldType ? ITEM_DEFINITIONS[heldType]?.color || selectedItem.color : "";
+      document.getElementById("heldItemName").textContent = heldType ? itemDisplayName(heldType) : "";
       if (selectedItem && selectedItem.count > 0) {
         const selectedType =
           selectedItem.type || itemTypeFromColor(selectedItem.color);
@@ -2496,6 +2585,66 @@
       }
 
       renderCraftingRecipes();
+      renderArmor();
+    }
+
+    function renderArmor() {
+      armorGrid.replaceChildren();
+      const preview = document.getElementById("armorPreview");
+      let total = 0;
+      const descriptions = [];
+      ARMOR_PARTS.forEach((part, index) => {
+        const item = armor[index];
+        const protection = armorProtection(item?.type);
+        const color = item && ITEM_DEFINITIONS[item.type]?.color;
+        if (color) preview.style.setProperty(`--${part}`, color);
+        else preview.style.removeProperty(`--${part}`);
+        if (part === "cap" || part === "boots") {
+          preview.querySelectorAll(part === "cap" ? ".cap" : ".boot")
+            .forEach(element => { element.hidden = !color; });
+        }
+        total += protection;
+        const label = part[0].toUpperCase() + part.slice(1);
+        descriptions.push(`${label}: ${item ? `${itemDisplayName(item.type)} (${protection}%)` : "empty"}`);
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = `${label}: ${item ? itemDisplayName(item.type) : "Empty"}`;
+        button.addEventListener("click", () => changeArmor(index));
+        button.addEventListener("dragover", event => event.preventDefault());
+        button.addEventListener("drop", event => {
+          event.preventDefault();
+          const value = event.dataTransfer.getData("text/plain");
+          if (!/^\d+$/.test(value)) return;
+          changeArmor(index, Number(value));
+        });
+        armorGrid.appendChild(button);
+      });
+      armorStatus.textContent = `${armor.filter(Boolean).length} / 4 pieces · ${total}% combat damage protection. ${descriptions.join(" · ")}`;
+    }
+
+    function changeArmor(index, source = selectedSlot) {
+      if (!Number.isInteger(source) || source < 0 || source >= inventory.length) return;
+      const selected = inventory[source];
+      const matches = selected && selected.type.endsWith(`_${ARMOR_PARTS[index]}`) &&
+        armorProtection(selected.type);
+      if (!matches && !armor[index]) {
+        showToast(`Select ${ARMOR_PARTS[index]} in your hotbar first.`);
+        return;
+      }
+      const draft = cloneInventory();
+      if (matches) {
+        draft[source].count--;
+        if (!draft[source].count) draft[source] = null;
+      }
+      if (armor[index] && !addCraftedItemTo(draft, armor[index].type, 1)) {
+        showToast("Make room in your inventory first.");
+        return;
+      }
+      for (let i = 0; i < inventory.length; i++) inventory[i] = draft[i];
+      armor[index] = matches ? { ...selected, count: 1 } : null;
+      renderInventory();
+      syncInventory();
+      sendPlayerPosition();
     }
 
     function renderChest() {
@@ -2737,7 +2886,9 @@
           y: camera.pos[1],
           z: camera.pos[2],
           yaw: camera.rot[1],
-          pitch: camera.rot[0]
+          pitch: camera.rot[0],
+          held: inventory[selectedSlot]?.type || null,
+          armor: armor.map(item => item?.type || null)
         }
       }));
     }
@@ -2757,7 +2908,7 @@
     }
 
     function applyServerInventory(savedInventory) {
-      if (!Array.isArray(savedInventory) || savedInventory.length !== 27) {
+      if (!Array.isArray(savedInventory) || ![27, 31].includes(savedInventory.length)) {
         return;
       }
 
@@ -2787,6 +2938,12 @@
         }
       }
 
+      for (let i = 0; i < armor.length; i++) {
+        const item = savedInventory[27 + i];
+        armor[i] = item && item.count === 1 && armorProtection(item.type) &&
+          item.type.endsWith(`_${ARMOR_PARTS[i]}`) &&
+          /^#[0-9a-fA-F]{6}$/.test(item.color) ? { ...item } : null;
+      }
       renderInventory();
     }
 
@@ -3644,6 +3801,10 @@
 
       let type = item.type || itemTypeFromColor(item.color);
 
+      if (armorProtection(type)) {
+        showToast("Equip armor in the inventory.");
+        return;
+      }
       if (isToolType(type)) {
         if (type === "bucket" || type === "water_bucket") {
           const [hx, hy, hz] = result.hit;
@@ -4475,7 +4636,7 @@
         }
 
         if (message.type === "damage" && Number.isFinite(message.amount)) {
-          takeDamage(Math.max(0, Math.min(20, message.amount)));
+          takeDamage(Math.max(0, Math.min(20, message.amount)), true);
           return;
         }
 
@@ -4586,7 +4747,10 @@
         );
       }
 
+      const previousX = camera.pos[0], previousZ = camera.pos[2];
       updatePhysics(dt);
+      heldItemElement.classList.toggle("walking",
+        Math.hypot(camera.pos[0] - previousX, camera.pos[2] - previousZ) > 0.0001);
       updateArrows(dt);
       updateDrops(dt);
       if (now - lastDamageAt > 4000 && now - lastHealthRegenAt > 1000 &&

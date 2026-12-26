@@ -18,8 +18,9 @@ def stream(request):
     }
     return render(request, 'stream/stream.html', context)
 
-@cache_page(60*15)
-@vary_on_cookie
+#@cache_page(60*15)
+#@vary_on_cookie
+@never_cache
 def watch(request, username):
     from django.http import Http404
     from django.contrib.auth.models import User
@@ -37,8 +38,8 @@ def watch(request, username):
     }
     response = render(request, 'stream/watch.html', context)
     from django.views.decorators.cache import patch_cache_control
-    if request.user.is_authenticated:
-        patch_cache_control(response, private=True)
-    else:
-        patch_cache_control(response, public=True)
+#    if request.user.is_authenticated:
+#        patch_cache_control(response, private=True)
+#    else:
+#        patch_cache_control(response, public=True)
     return response
