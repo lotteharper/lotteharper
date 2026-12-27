@@ -9,7 +9,6 @@ var filesToCache = [
     '/static/head.js',
     '/static/fonts/bootstrap-icons.css',
     '/static/js/three.min.js',
-    '/static/js/voxel-renderer.js',
 ];
 
 // Cache on install
