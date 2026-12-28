@@ -205,7 +205,7 @@ function createVoxelRenderer() {
   const avatarHeadGeometry = new THREE.BoxGeometry(0.42, 0.42, 0.42);
   const avatarEyeGeometry = new THREE.BoxGeometry(0.055, 0.065, 0.01);
   const avatarArmGeometry = new THREE.BoxGeometry(0.2, 0.6, 0.24);
-  const avatarLegGeometry = new THREE.BoxGeometry(0.26, 0.48, 0.3);
+  const avatarLegGeometry = new THREE.BoxGeometry(0.26, 0.24, 0.3);
   const avatarCapGeometry = new THREE.BoxGeometry(0.44, 0.15, 0.44);
   const avatarLeggingsGeometry = new THREE.BoxGeometry(0.28, 0.28, 0.32);
   const avatarBootGeometry = new THREE.BoxGeometry(0.29, 0.2, 0.33);
@@ -328,6 +328,67 @@ function createVoxelRenderer() {
         quad(arrays.terrain, [[x + 0.88, y, z + 0.12], [x + 0.12, y, z + 0.88],
           [x + 0.12, y + height, z + 0.88], [x + 0.88, y + height, z + 0.12]],
         [Math.SQRT1_2, 0, Math.SQRT1_2], color);
+        return;
+      }
+
+      if (type === "ladder") {
+        const [dx, dz] = ladderDirection(block.color);
+        const centerX = x + 0.5 - dx * (0.5 - LADDER_THICKNESS);
+        const centerZ = z + 0.5 - dz * (0.5 - LADDER_THICKNESS);
+        const point = (u, v) => [centerX - dz * (u - 0.5), y + v,
+          centerZ + dx * (u - 0.5)];
+        for (const [left, right, bottom, top] of [
+          [0.08, 0.2, 0, 1], [0.8, 0.92, 0, 1],
+          [0.2, 0.8, 0.2, 0.3], [0.2, 0.8, 0.45, 0.55],
+          [0.2, 0.8, 0.7, 0.8]
+        ]) {
+          quad(arrays.terrain, [point(left, bottom), point(right, bottom),
+            point(right, top), point(left, top)], [dx, 0, dz], ITEM_DEFINITIONS.ladder.color);
+        }
+        return;
+      }
+
+      if (isSlantedSlab(type)) {
+        const directions = slantedSlabDirections(block);
+        const [dx, dz] = directions[0];
+        const color = ITEM_DEFINITIONS[type.startsWith("wood_") ? "planks" : "stone"].color;
+        if (directions.length === 2) {
+          const [sx, sz] = directions[1];
+          const point = (a, b, height) => [
+            x + 0.5 + dx * (a - 0.5) + sx * (b - 0.5),
+            y + height,
+            z + 0.5 + dz * (a - 0.5) + sz * (b - 0.5)
+          ];
+          const low = point(0, 0, 0), sideA = point(1, 0, 0);
+          const sideB = point(0, 1, 0), base = point(1, 1, 0);
+          const peak = point(1, 1, 1);
+          const faces = [
+            [[-dx * Math.SQRT1_2, Math.SQRT1_2, -dz * Math.SQRT1_2], [low, sideB, peak, peak]],
+            [[-sx * Math.SQRT1_2, Math.SQRT1_2, -sz * Math.SQRT1_2], [low, sideA, peak, peak]],
+            [[dx, 0, dz], [sideA, base, peak, peak]],
+            [[sx, 0, sz], [sideB, base, peak, peak]],
+            [[0, -1, 0], [low, sideA, base, sideB]]
+          ];
+          for (const [normal, points] of faces) quad(arrays.terrain, points, normal, color);
+          return;
+        }
+        const point = (along, across, height) => [
+          x + 0.5 + dx * (along - 0.5) - dz * (across - 0.5),
+          y + height,
+          z + 0.5 + dz * (along - 0.5) + dx * (across - 0.5)
+        ];
+        const lowLeft = point(0, 0, 0), lowRight = point(0, 1, 0);
+        const baseLeft = point(1, 0, 0), baseRight = point(1, 1, 0);
+        const highLeft = point(1, 0, 1), highRight = point(1, 1, 1);
+        const faces = [
+          [[-dx * Math.SQRT1_2, Math.SQRT1_2, -dz * Math.SQRT1_2],
+            [lowLeft, highLeft, highRight, lowRight]],
+          [[dx, 0, dz], [baseLeft, baseRight, highRight, highLeft]],
+          [[0, -1, 0], [lowLeft, lowRight, baseRight, baseLeft]],
+          [[dz, 0, -dx], [lowLeft, baseLeft, highLeft, highLeft]],
+          [[-dz, 0, dx], [lowRight, highRight, baseRight, baseRight]]
+        ];
+        for (const [normal, points] of faces) quad(arrays.terrain, points, normal, color);
         return;
       }
 
@@ -542,7 +603,7 @@ function createVoxelRenderer() {
           const pivot = new THREE.Group();
           pivot.position.set(side * 0.17, 0.48, 0);
           const leg = new THREE.Mesh(avatarLegGeometry, avatarLegMaterial);
-          leg.position.y = -0.24;
+          leg.position.y = -0.12;
           leg.castShadow = true;
           pivot.add(leg);
           const leggings = new THREE.Mesh(avatarLeggingsGeometry, avatarLegMaterial);
@@ -553,6 +614,10 @@ function createVoxelRenderer() {
           boot.position.y = -0.38;
           boot.visible = false;
           pivot.add(boot);
+          const shin = new THREE.Mesh(avatarLegGeometry, avatarLegMaterial);
+          shin.position.y = -0.36;
+          shin.castShadow = true;
+          pivot.add(shin);
           group.add(pivot);
           return pivot;
         });
@@ -574,10 +639,29 @@ function createVoxelRenderer() {
       const walking = avatar.movingFor > 0;
       const swing = walking ? Math.sin(avatar.phase * 9) * 0.6 : 0;
       const idle = Math.sin(avatar.phase * 2) * 0.07;
-      avatar.legs[0].rotation.x = swing;
-      avatar.legs[1].rotation.x = -swing;
-      avatar.arms[0].rotation.x = -swing + idle;
-      avatar.arms[1].rotation.x = swing - idle;
+      const crawling = position.posture === "crawl";
+      const crouching = position.posture === "crouch";
+      avatar.body.position.set(0, crawling ? 0.42 : crouching ? 0.72 : 0.85, 0);
+      avatar.body.rotation.x = crawling ? Math.PI / 2 : crouching ? 0.45 : 0;
+      avatar.neck.position.set(0, crawling ? 0.35 : crouching ? 0.97 : 1.29,
+        crawling ? 0.42 : crouching ? 0.2 : 0);
+      for (const [index, arm] of avatar.arms.entries()) {
+        arm.position.y = crawling ? 0.55 : crouching ? 0.97 : 1.22;
+        arm.position.z = crawling ? 0.25 : crouching ? 0.16 : 0;
+        arm.rotation.x = (crawling ? -1.15 : crouching ? -0.3 : 0) +
+          (index === 0 ? -swing + idle : swing - idle);
+      }
+      for (const [index, leg] of avatar.legs.entries()) {
+        leg.position.y = crawling ? 0.32 : crouching ? 0.4 : 0.48;
+        leg.position.z = crawling ? -0.35 : crouching ? -0.12 : 0;
+        leg.rotation.x = (crawling ? 1.2 : crouching ? -0.55 : 0) +
+          (index === 0 ? swing : -swing);
+        const knee = crouching ? 1.1 : crawling ? 0.4 : 0;
+        const shin = leg.children[3], boot = leg.children[2];
+        shin.rotation.x = boot.rotation.x = knee;
+        shin.position.set(0, -0.24 - 0.12 * Math.cos(knee), -0.12 * Math.sin(knee));
+        boot.position.set(0, -0.24 - 0.14 * Math.cos(knee), -0.14 * Math.sin(knee));
+      }
       const equipped = Array.isArray(position.armor) ? position.armor : [];
       const armorMaterial = index => {
         const type = equipped[index];
@@ -643,7 +727,7 @@ function createVoxelRenderer() {
       const blend = 1 - Math.exp(-Math.max(0, dt) / 100);
       const yawDelta = yaw - avatar.group.rotation.y;
       avatar.group.rotation.y += Math.atan2(Math.sin(yawDelta), Math.cos(yawDelta)) * blend;
-      avatar.neck.rotation.x += (-pitch - avatar.neck.rotation.x) * blend;
+      avatar.neck.rotation.x += (-pitch + (crouching ? 0.2 : 0) - avatar.neck.rotation.x) * blend;
       const username = remotePlayerNames.get(id);
       if (avatar.username !== username) {
         if (avatar.nametag) {
@@ -676,7 +760,7 @@ function createVoxelRenderer() {
         }
       }
       if (avatar.nametag) {
-        avatar.nametag.position.set(-position.x, position.y + 1.95, position.z);
+        avatar.nametag.position.set(-position.x, position.y + postureHeight(position.posture) + 0.25, position.z);
         avatar.nametag.visible = Math.hypot(position.x - camera.pos[0],
           position.y - camera.pos[1], position.z - camera.pos[2]) <= NAMETAG_RANGE;
       }
@@ -852,7 +936,7 @@ function createVoxelRenderer() {
       const [x, z] = key.split(",").map(Number);
       if (x < minX || x > maxX || z < minZ || z > maxZ) dirty.delete(key);
     }
-    view.position.set(-camera.pos[0], camera.pos[1] + EYE_HEIGHT, camera.pos[2]);
+    view.position.set(-camera.pos[0], camera.pos[1] + eyeHeight(), camera.pos[2]);
     const [pitch, yaw] = camera.rot;
     view.lookAt(view.position.x - Math.sin(yaw) * Math.cos(pitch),
       view.position.y + Math.sin(pitch),

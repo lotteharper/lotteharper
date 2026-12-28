@@ -273,8 +273,8 @@
     #armorPreview .boot.right { right: 29px; }
     #armorStatus { font-size: 13px; line-height: 1.4; }
     #heldItem {
-      position: fixed; right: 5%; bottom: 90px; z-index: 3;
-      width: 110px; height: 110px; color: white; pointer-events: none;
+      position: fixed; right: 0; bottom: 0; z-index: 3;
+      width: 190px; height: 200px; color: white; pointer-events: none;
       text-align: center; font-size: 13px; text-shadow: 1px 1px 3px black;
       transform-origin: bottom right; animation: handIdle 3s ease-in-out infinite;
     }
@@ -282,12 +282,19 @@
     @keyframes handIdle { 50% { transform: rotate(3deg); } }
     @keyframes handWalk { from { transform: rotate(-8deg) translateY(3px); } to { transform: rotate(8deg) translateY(-4px); } }
     #heldItem::before {
-      content: ""; position: absolute; width: 40px; height: 70px;
-      right: 5px; bottom: -30px; border: 3px solid #a87d59;
-      border-radius: 12px; background: #e4bd96; transform: rotate(25deg);
+      content: ""; position: absolute; width: 58px; height: 210px;
+      right: 0; bottom: -55px; border: 3px solid #29211e;
+      border-radius: 10px; background: var(--arm-color, #51759b);
+      transform: rotate(-42deg); transform-origin: bottom center;
     }
-    #heldItemIcon { position: relative; display: block; font-size: 60px; line-height: 75px; }
-    #heldItemName { position: relative; }
+    #heldItem::after {
+      content: ""; position: absolute; width: 57px; height: 55px;
+      left: 8px; top: 51px; border: 3px solid #a87d59;
+      border-radius: 10px; background: #e4bd96;
+      transform: rotate(-42deg);
+    }
+    #heldItemIcon { position: absolute; z-index: 1; left: -10px; top: 20px; width: 90px; font-size: 60px; line-height: 75px; }
+    #heldItemName { position: absolute; z-index: 1; top: 95px; left: 0; width: 120px; }
 
     .slot {
       position: relative;
@@ -691,7 +698,7 @@
   {% include 'preload.html' %}
   <div id="connectionOverlay" role="status" aria-live="assertive">Connecting to game server...</div>
   <div class="hint">
-    WASD move · Space jump · Right-click mine (hold) · Left-click place / open chests &amp; doors (or F) · E inventory
+    WASD move · Space jump · Hold Shift crouch / X crawl · Controller: hold L3 crouch / R3 crawl · Right-click mine (hold) · Left-click place / open chests &amp; doors (or F) · E inventory
     <span id="controllerStatus"> · Controller: not connected</span>
   </div>
 
@@ -706,7 +713,7 @@
   <div id="crosshair" aria-hidden="true"></div>
   <div id="toast" role="status" aria-live="polite"></div>
   <div id="itemTooltip" role="status" aria-live="polite"></div>
-  <div id="heldItem" aria-label="Held item" hidden><span id="heldItemIcon"></span><span id="heldItemName"></span></div>
+  <div id="heldItem" aria-label="Held item"><span id="heldItemIcon"></span><span id="heldItemName"></span></div>
 
   <div id="touchControls" aria-label="Touch game controls">
     <div id="moveStick" class="touch-stick" aria-label="Movement joystick">
@@ -723,6 +730,8 @@
       <button type="button" data-touch-action="jump">A<br>Jump</button>
       <button type="button" data-touch-action="mine">Mine<br>Hold 1s</button>
       <button type="button" data-touch-action="place">Place</button>
+      <button type="button" data-touch-action="crouch">Hold<br>Crouch</button>
+      <button type="button" data-touch-action="crawl">Hold<br>Crawl</button>
       <button id="bagButton" type="button">Bag</button>
     </div>
   </div>
@@ -764,7 +773,7 @@
   </div>
 
   <script src="/static/js/three.min.js"></script>
-  <script src="/static/js/voxel-renderer.js?v=1.0.1"></script>
+  <script src="/static/js/voxel-renderer.js?v=1.0.4"></script>
   <script>
     "use strict";
 
@@ -952,8 +961,22 @@
     const PLAYER_HALF_WIDTH = 0.28;
     const PLAYER_HEIGHT = 1.7;
     const EYE_HEIGHT = 1.6;
+    const POSTURE_HEIGHTS = { stand: PLAYER_HEIGHT, crouch: 1.4, crawl: 0.8 };
+    const POSTURE_EYES = { stand: EYE_HEIGHT, crouch: 1.25, crawl: 0.45 };
+    let playerPosture = "stand";
+    let touchCrouch = false, touchCrawl = false;
+    let gamepadCrouch = false, gamepadCrawl = false;
+
+    function postureHeight(posture) {
+      return POSTURE_HEIGHTS[posture] || PLAYER_HEIGHT;
+    }
+
+    function eyeHeight() {
+      return POSTURE_EYES[playerPosture];
+    }
 
     const MOVE_SPEED = 5;
+    const LADDER_CLIMB_SPEED = 4;
     const GRAVITY = 18;
     const JUMP_SPEED = 7;
     const MAX_STEP_HEIGHT = 1.0;
@@ -978,6 +1001,8 @@
       stone_slab:    { name: "Stone Slab",    color: "#777b80" },
       wood_stairs:   { name: "Wood Stairs",   color: "#b98250" },
       stone_stairs:  { name: "Stone Stairs",  color: "#777b90" },
+      wood_slanted_slab:  { name: "Wood Slanted Slab",  color: "#b98260" },
+      stone_slanted_slab: { name: "Stone Slanted Slab", color: "#777ba0" },
       sticks:        { name: "Sticks",        color: "#c99355" },
       stone:         { name: "Stone",         color: "#777b82" },
       dirt:          { name: "Dirt",          color: "#826344" },
@@ -988,6 +1013,7 @@
       stone_axe:     { name: "Stone Axe",     color: "#687b91" },
       door:          { name: "Door",          color: "#9a6836" },
       fence:         { name: "Fence",         color: "#a97843" },
+      ladder:        { name: "Ladder",        color: "#b7856e" },
       coal:          { name: "Coal",           color: "#252525" },
       torch:         { name: "Torch",          color: "#ffb52e", light: 1 },
       water:         { name: "Water",          color: "#1877d2" },
@@ -1132,6 +1158,8 @@
       ...[["wood", "planks"], ["stone", "stone"]].flatMap(([material, ingredient]) => [
         { id: `${material}_slab`, label: `2 ${material === "wood" ? "Wood" : "Stone"} Slabs`,
           ingredients: { [ingredient]: 1 }, output: { type: `${material}_slab`, count: 2 } },
+        { id: `${material}_slanted_slab`, label: `2 ${material === "wood" ? "Wood" : "Stone"} Slanted Slabs`,
+          ingredients: { [ingredient]: 1 }, output: { type: `${material}_slanted_slab`, count: 2 } },
         { id: `${material}_stairs`, label: `4 ${material === "wood" ? "Wood" : "Stone"} Stairs`,
           ingredients: { [ingredient]: 3 }, output: { type: `${material}_stairs`, count: 4 } }
       ]),
@@ -1215,6 +1243,12 @@
         output: { type: "fence", count: 3 }
       },
       {
+        id: "ladder",
+        label: "3 Ladders",
+        ingredients: { sticks: 7 },
+        output: { type: "ladder", count: 3 }
+      },
+      {
         id: "torch",
         label: "4 Torches",
         ingredients: { sticks: 1, coal: 1 },
@@ -1234,8 +1268,11 @@
       // Placed doors carry their state in the color (see door section).
       if (DOOR_COLOR_PATTERN.test(normalized)) return "door";
       if (TORCH_COLOR_PATTERN.test(normalized)) return "torch";
+      if (LADDER_COLOR_PATTERN.test(normalized)) return "ladder";
       if (/^#b9825[0-3]$/.test(normalized)) return "wood_stairs";
       if (/^#777b9[0-3]$/.test(normalized)) return "stone_stairs";
+      if (/^#b9826[0-3]$/.test(normalized)) return "wood_slanted_slab";
+      if (/^#777ba[0-3]$/.test(normalized)) return "stone_slanted_slab";
 
       for (const [type, definition] of Object.entries(ITEM_DEFINITIONS)) {
         if (definition.color.toLowerCase() === normalized) return type;
@@ -1271,6 +1308,12 @@
     const DOOR_COLOR_PATTERN = /^#9a68[45][0-9a-f]$/;
     const TORCH_COLOR_PATTERN = /^#ffb52[0-3]$/;
     const TORCH_DIRECTIONS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    const LADDER_COLOR_PATTERN = /^#b7856[0-3]$/;
+    const LADDER_THICKNESS = 0.125;
+
+    function ladderDirection(color) {
+      return LADDER_COLOR_PATTERN.test(color) ? TORCH_DIRECTIONS[Number(color[6])] : TORCH_DIRECTIONS[0];
+    }
 
     function torchDirection(color) {
       return TORCH_COLOR_PATTERN.test(color) ? TORCH_DIRECTIONS[Number(color[6])] : null;
@@ -1355,6 +1398,16 @@
         return doorBounds(block);
       }
 
+      if (blockType(block) === "ladder") {
+        const [dx, dz] = ladderDirection(block.color);
+        return {
+          minX: block.x + (dx === -1 ? 1 - LADDER_THICKNESS : 0),
+          maxX: block.x + (dx === 1 ? LADDER_THICKNESS : 1),
+          minZ: block.z + (dz === -1 ? 1 - LADDER_THICKNESS : 0),
+          maxZ: block.z + (dz === 1 ? LADDER_THICKNESS : 1)
+        };
+      }
+
       if (block.type === "fence" || block.type === "torch") {
         return {
           minX: block.x + 0.25, maxX: block.x + 0.75,
@@ -1370,17 +1423,47 @@
 
     function isPartialBlock(type) {
       return type === "wood_slab" || type === "stone_slab" ||
-        type === "wood_stairs" || type === "stone_stairs";
+        type === "wood_stairs" || type === "stone_stairs" || isSlantedSlab(type);
     }
 
     const STAIR_DIRECTIONS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+
+    function isSlantedSlab(type) {
+      return type === "wood_slanted_slab" || type === "stone_slanted_slab";
+    }
+
+    function slantedSlabDirections(block) {
+      const facing = parseInt(block.color.slice(-1), 16);
+      const direction = STAIR_DIRECTIONS[facing];
+      const neighbor = getBlock(block.x + direction[0], block.y, block.z + direction[1]);
+      if (isSlantedSlab(blockType(neighbor))) {
+        const neighborFacing = parseInt(neighbor.color.slice(-1), 16);
+        if ((facing + neighborFacing) % 2 === 1) {
+          const sideDirection = STAIR_DIRECTIONS[neighborFacing];
+          const side = getBlock(block.x - sideDirection[0], block.y, block.z - sideDirection[1]);
+          if (!isSlantedSlab(blockType(side)) || parseInt(side.color.slice(-1), 16) !== facing) {
+            return [direction, sideDirection];
+          }
+        }
+      }
+      return [direction];
+    }
+
+    function slantedSlabPlaneHeight(block, x, z, [dx, dz]) {
+      return block.y + 0.5 + dx * (x - block.x - 0.5) + dz * (z - block.z - 0.5);
+    }
+
+    function slantedSlabHeight(block, x, z) {
+      return Math.min(...slantedSlabDirections(block)
+        .map(direction => slantedSlabPlaneHeight(block, x, z, direction)));
+    }
 
     // Stairs rise in the direction the player faced when placing them.
     function blockBoxes(block) {
       const { x, y, z } = block;
       const type = blockType(block);
       const bounds = blockBounds(block);
-      if (!isPartialBlock(type)) return [{ ...bounds, minY: y, maxY: y + 1 }];
+      if (!isPartialBlock(type) || isSlantedSlab(type)) return [{ ...bounds, minY: y, maxY: y + 1 }];
       const boxes = [{ ...bounds, minY: y, maxY: y + 0.5 }];
       if (type.endsWith("_stairs")) {
         const facing = parseInt(block.color.slice(-1), 16);
@@ -1745,7 +1828,7 @@
 
     function isCollidableBlock(block) {
       return block !== null && ![
-        "water", "torch", "grass", "flower_red", "flower_yellow",
+        "water", "torch", "ladder", "grass", "flower_red", "flower_yellow",
         "flower_blue", "crop", "sapling"
       ].includes(blockType(block));
     }
@@ -1755,6 +1838,7 @@
       return type === "door" ||
         type === "fence" ||
         type === "torch" ||
+        type === "ladder" ||
         type === "water" ||
         type === "grass" ||
         type === "crop" ||
@@ -1816,6 +1900,8 @@
     const keys = Object.create(null);
     const remotePlayers = new Map();
     const remotePlayerNames = new Map();
+    const lastPlayerPush = new Map();
+    const knockbackVelocity = [0, 0];
     const pendingWorldEdits = new Map();
     const arrows = [];
     const drops = [];
@@ -1839,7 +1925,7 @@
 
     function takeDamage(amount, protectedHit = false) {
       const now = performance.now();
-      if (now - lastDamageAt < 650 || playerHealth <= 0) return;
+      if (now - lastDamageAt < 650 || playerHealth <= 0) return false;
       lastDamageAt = now;
       if (protectedHit) amount *= 1 - armor.reduce((sum, item) =>
         sum + armorProtection(item?.type), 0) / 100;
@@ -1849,8 +1935,11 @@
         playerHealth = MAX_HEALTH;
         camera.pos = [0, terrainHeight(0, -10), -10];
         camera.velocityY = 0;
+        knockbackVelocity[0] = knockbackVelocity[1] = 0;
         showToast("You fainted and woke up at spawn.");
+        return false;
       }
+      return true;
     }
 
     function heal(amount) {
@@ -2554,10 +2643,11 @@
     function renderInventory() {
       const selectedItem = inventory[selectedSlot];
       const heldType = selectedItem && (selectedItem.type || itemTypeFromColor(selectedItem.color));
-      heldItemElement.hidden = !heldType;
       document.getElementById("heldItemIcon").textContent = heldType ? itemIcon(heldType) || "■" : "";
       document.getElementById("heldItemIcon").style.color = heldType ? ITEM_DEFINITIONS[heldType]?.color || selectedItem.color : "";
       document.getElementById("heldItemName").textContent = heldType ? itemDisplayName(heldType) : "";
+      heldItemElement.style.setProperty("--arm-color",
+        armor[1] ? ITEM_DEFINITIONS[armor[1].type].color : playerColor(localPlayerId || ""));
       if (selectedItem && selectedItem.count > 0) {
         const selectedType =
           selectedItem.type || itemTypeFromColor(selectedItem.color);
@@ -2887,6 +2977,7 @@
           z: camera.pos[2],
           yaw: camera.rot[1],
           pitch: camera.rot[0],
+          posture: playerPosture,
           held: inventory[selectedSlot]?.type || null,
           armor: armor.map(item => item?.type || null)
         }
@@ -3079,6 +3170,7 @@
       }
       remotePlayers.clear();
       remotePlayerNames.clear();
+      lastPlayerPush.clear();
       for (let i = arrows.length - 1; i >= 0; i--) {
         if (arrows[i].networked) arrows.splice(i, 1);
       }
@@ -3111,6 +3203,7 @@
         ];
         camera.velocityY = 0;
         camera.grounded = false;
+        playerPosture = Object.hasOwn(POSTURE_HEIGHTS, saved.posture) ? saved.posture : "stand";
       }
 
       if (!inventoryDirty) {
@@ -3151,7 +3244,7 @@
     // ---------------------------------------------------------------------
     // Voxel-grid raycast from the center crosshair
     // ---------------------------------------------------------------------
-    function rayHitsBox(origin, direction, bounds, maxDistance) {
+    function rayBoxInterval(origin, direction, bounds, maxDistance) {
       const min = [bounds.minX, bounds.minY, bounds.minZ];
       const max = [bounds.maxX, bounds.maxY, bounds.maxZ];
       let near = 0;
@@ -3160,7 +3253,7 @@
       for (let axis = 0; axis < 3; axis++) {
         if (Math.abs(direction[axis]) < 1e-12) {
           if (origin[axis] < min[axis] || origin[axis] > max[axis]) {
-            return false;
+            return null;
           }
           continue;
         }
@@ -3171,9 +3264,35 @@
 
         near = Math.max(near, t1);
         far = Math.min(far, t2);
-        if (near > far) return false;
+        if (near > far) return null;
       }
 
+      return [near, far];
+    }
+
+    function rayHitsBox(origin, direction, bounds, maxDistance) {
+      return rayBoxInterval(origin, direction, bounds, maxDistance) !== null;
+    }
+
+    function rayHitsBlock(origin, direction, block, maxDistance) {
+      if (!isSlantedSlab(blockType(block))) {
+        return blockBoxes(block).some(box => rayHitsBox(origin, direction, box, maxDistance));
+      }
+      const interval = rayBoxInterval(origin, direction, blockBoxes(block)[0], maxDistance);
+      if (!interval) return false;
+      let [near, far] = interval;
+      for (const [dx, dz] of slantedSlabDirections(block)) {
+        const difference = origin[1] - slantedSlabPlaneHeight(block, origin[0], origin[2], [dx, dz]);
+        const rate = direction[1] - dx * direction[0] - dz * direction[2];
+        if (Math.abs(rate) < 1e-12) {
+          if (difference > 1e-10) return false;
+        } else if (rate > 0) {
+          far = Math.min(far, -difference / rate);
+        } else {
+          near = Math.max(near, -difference / rate);
+        }
+        if (near > far + 1e-10) return false;
+      }
       return true;
     }
 
@@ -3189,7 +3308,7 @@
 
       const origin = [
         camera.pos[0],
-        camera.pos[1] + EYE_HEIGHT,
+        camera.pos[1] + eyeHeight(),
         camera.pos[2]
       ];
 
@@ -3235,8 +3354,9 @@
 
         if (
           cellBlock &&
-          (!(cellBlock.type === "door" || isPartialBlock(blockType(cellBlock))) ||
-            blockBoxes(cellBlock).some(box => rayHitsBox(origin, direction, box, maxDistance)))
+          (!(cellBlock.type === "door" || blockType(cellBlock) === "ladder" ||
+             isPartialBlock(blockType(cellBlock))) ||
+            rayHitsBlock(origin, direction, cellBlock, maxDistance))
         ) {
           return { hit: [...cell], previous };
         }
@@ -3480,7 +3600,7 @@
           const blocked =
             camera.pos[0] + PLAYER_HALF_WIDTH > bounds.minX &&
             camera.pos[0] - PLAYER_HALF_WIDTH < bounds.maxX &&
-            camera.pos[1] + PLAYER_HEIGHT > edit.y &&
+            camera.pos[1] + postureHeight(playerPosture) > edit.y &&
             camera.pos[1] < edit.y + 1 &&
             camera.pos[2] + PLAYER_HALF_WIDTH > bounds.minZ &&
             camera.pos[2] - PLAYER_HALF_WIDTH < bounds.maxZ;
@@ -3541,7 +3661,7 @@
       if (isBow) {
         const networked = hasLoadedServerState && worldSocket?.readyState === WebSocket.OPEN;
         const arrow = {
-          position: [camera.pos[0], camera.pos[1] + EYE_HEIGHT, camera.pos[2]],
+          position: [camera.pos[0], camera.pos[1] + eyeHeight(), camera.pos[2]],
           velocity: direction.map(component => component * 22),
           direction,
           stuck: false,
@@ -3558,16 +3678,18 @@
         return true;
       }
       let target = null;
+      let targetPosition = null;
       let best = 3.2;
       for (const [id, position] of remotePlayers) {
-        const delta = [position.x - camera.pos[0], position.y + 0.9 -
-          (camera.pos[1] + EYE_HEIGHT), position.z - camera.pos[2]];
+        const delta = [position.x - camera.pos[0], position.y + postureHeight(position.posture) * (0.9 / PLAYER_HEIGHT) -
+          (camera.pos[1] + eyeHeight()), position.z - camera.pos[2]];
         const distance = Math.hypot(...delta);
         const dot = (delta[0] * direction[0] + delta[1] * direction[1] +
           delta[2] * direction[2]) / (distance || 1);
         if (dot > 0.94 && distance < best) {
           best = distance;
           target = id;
+          targetPosition = position;
         }
       }
       if (target) {
@@ -3575,12 +3697,24 @@
           2 + (TOOL_TIERS[type] || 1);
         if (worldSocket?.readyState === WebSocket.OPEN) {
           worldSocket.send(JSON.stringify({
-            type: "combat", target_id: target, damage
+            type: "combat", target_id: target, damage,
+            knockback: combatKnockback(targetPosition.x - camera.pos[0],
+              targetPosition.z - camera.pos[2], type === "hand" ? 1.5 : 2 + TOOL_TIERS[type] * 0.8)
           }));
         }
         showToast(`Hit struck ${target}.`);
       }
       return true;
+    }
+
+    function combatKnockback(x, z, strength) {
+      const length = Math.hypot(x, z);
+      return length > 0 ? [x / length * strength, z / length * strength] : [0, 0];
+    }
+
+    function validHorizontalImpulse(value, maximum) {
+      return Array.isArray(value) && value.length === 2 &&
+        value.every(Number.isFinite) && Math.hypot(...value) <= maximum;
     }
 
     function newArrowId() {
@@ -3668,7 +3802,9 @@
             const next = arrow.position.map((value, axis) => value + step[axis]);
             const block = arrow.owned ? getBlock(...next.map(Math.floor)) : null;
             if (isCollidableBlock(block)) {
-              if (blockBoxes(block).some(bounds =>
+              if (isSlantedSlab(blockType(block))
+                ? next[1] <= slantedSlabHeight(block, next[0], next[2])
+                : blockBoxes(block).some(bounds =>
                 next[0] >= bounds.minX && next[0] <= bounds.maxX &&
                 next[1] >= bounds.minY && next[1] <= bounds.maxY &&
                 next[2] >= bounds.minZ && next[2] <= bounds.maxZ)) {
@@ -3684,14 +3820,15 @@
             for (const [id, position] of arrow.owned ? remotePlayers : []) {
               if (position && Math.abs(next[0] - position.x) <= 0.325 &&
                   Math.abs(next[2] - position.z) <= 0.325 &&
-                  next[1] >= position.y && next[1] <= position.y + PLAYER_HEIGHT) {
+                  next[1] >= position.y && next[1] <= position.y + postureHeight(position.posture)) {
                 target = id;
                 break;
               }
             }
             if (target !== null) {
               if (worldSocket?.readyState === WebSocket.OPEN) {
-                worldSocket.send(JSON.stringify({ type: "combat", target_id: target, damage: 5 }));
+                worldSocket.send(JSON.stringify({ type: "combat", target_id: target, damage: 5,
+                  knockback: combatKnockback(arrow.velocity[0], arrow.velocity[2], 3) }));
                 showToast(`Arrow struck ${target}.`);
               } else {
                 showToast("Arrow hit, but the world connection is unavailable.");
@@ -3839,6 +3976,15 @@
       if (y <= WORLD_MIN_Y) return;
       if (isSolid(x, y, z) && blockType(getBlock(x, y, z)) !== "water") return;
       if (type === "door" && isSolid(x, y + 1, z)) return;
+      if (type === "ladder") {
+        const [hx, hy, hz] = result.hit;
+        const dx = x - hx, dz = z - hz;
+        if (y !== hy || Math.abs(dx) + Math.abs(dz) !== 1 ||
+            !(isOpaqueCube(hx, hy, hz) || isPartialBlock(blockType(hit)))) {
+          showToast("Place ladders against the side of a solid block.");
+          return;
+        }
+      }
 
       if (type === "seeds") {
         if (y <= WORLD_MIN_Y || !cropHasWater(x, y, z)) {
@@ -3865,9 +4011,14 @@
       } else if (type === "torch") {
         color = torchColorForFace(result.hit, [x, y, z]);
         bounds = blockBounds({ x, y, z, color, type });
+      } else if (type === "ladder") {
+        const direction = TORCH_DIRECTIONS.findIndex(([dx, dz]) =>
+          x - result.hit[0] === dx && z - result.hit[2] === dz);
+        color = `#b7856${direction}`;
+        bounds = blockBounds({ x, y, z, color, type });
       } else if (type === "fence") {
         bounds = blockBounds({ x, y, z, color, type });
-      } else if (type.endsWith("_stairs") && isPartialBlock(type)) {
+      } else if ((type.endsWith("_stairs") && isPartialBlock(type)) || isSlantedSlab(type)) {
         color = `${ITEM_DEFINITIONS[type].color.slice(0, -1)}${doorFacingFromYaw(camera.rot[1])}`;
       }
 
@@ -3875,7 +4026,7 @@
         ? playerOverlapsBlock(camera.pos[0], camera.pos[1], camera.pos[2], { x, y, z, color, type })
         : camera.pos[0] + PLAYER_HALF_WIDTH > bounds.minX &&
           camera.pos[0] - PLAYER_HALF_WIDTH < bounds.maxX &&
-          camera.pos[1] + PLAYER_HEIGHT > y &&
+          camera.pos[1] + postureHeight(playerPosture) > y &&
           camera.pos[1] < y + (type === "door" ? 2 : 1) &&
           camera.pos[2] + PLAYER_HALF_WIDTH > bounds.minZ &&
           camera.pos[2] - PLAYER_HALF_WIDTH < bounds.maxZ;
@@ -3908,31 +4059,44 @@
     // ---------------------------------------------------------------------
     // Collision and physics
     // ---------------------------------------------------------------------
-    function playerOverlapsBlock(x, feetY, z, block) {
+    function playerOverlapsBlock(x, feetY, z, block, height = postureHeight(playerPosture)) {
+      if (isSlantedSlab(blockType(block))) {
+        const minX = Math.max(x - PLAYER_HALF_WIDTH, block.x);
+        const maxX = Math.min(x + PLAYER_HALF_WIDTH, block.x + 1);
+        const minZ = Math.max(z - PLAYER_HALF_WIDTH, block.z);
+        const maxZ = Math.min(z + PLAYER_HALF_WIDTH, block.z + 1);
+        if (minX >= maxX || minZ >= maxZ || feetY + height <= block.y) return false;
+        const directions = slantedSlabDirections(block);
+        const dx = directions.reduce((sum, direction) => sum + direction[0], 0);
+        const dz = directions.reduce((sum, direction) => sum + direction[1], 0);
+        const top = Math.min(...directions.map(direction => slantedSlabPlaneHeight(block,
+          dx > 0 ? maxX : minX, dz > 0 ? maxZ : minZ, direction)));
+        return feetY < top - 1e-9;
+      }
       return blockBoxes(block).some(bounds =>
         x + PLAYER_HALF_WIDTH > bounds.minX &&
         x - PLAYER_HALF_WIDTH < bounds.maxX &&
         z + PLAYER_HALF_WIDTH > bounds.minZ &&
         z - PLAYER_HALF_WIDTH < bounds.maxZ &&
-        feetY + PLAYER_HEIGHT > bounds.minY &&
+        feetY + height > bounds.minY &&
         feetY < bounds.maxY
       );
     }
 
-    function findOverlappingBlock(x, feetY, z) {
+    function findOverlappingBlock(x, feetY, z, height = postureHeight(playerPosture)) {
       const minX = Math.floor(x - PLAYER_HALF_WIDTH);
       const maxX = Math.floor(x + PLAYER_HALF_WIDTH);
       const minZ = Math.floor(z - PLAYER_HALF_WIDTH);
       const maxZ = Math.floor(z + PLAYER_HALF_WIDTH);
       const minY = Math.floor(feetY + 0.001);
-      const maxY = Math.floor(feetY + PLAYER_HEIGHT - 0.001);
+      const maxY = Math.floor(feetY + height - 0.001);
 
       for (let bx = minX; bx <= maxX; bx++) {
         for (let by = minY; by <= maxY; by++) {
           for (let bz = minZ; bz <= maxZ; bz++) {
             const block = getBlock(bx, by, bz);
 
-            if (isCollidableBlock(block) && playerOverlapsBlock(x, feetY, z, block)) {
+            if (isCollidableBlock(block) && playerOverlapsBlock(x, feetY, z, block, height)) {
               return block;
             }
           }
@@ -3953,6 +4117,7 @@
         const block = getBlock(bx, y, bz);
         if (!isCollidableBlock(block)) continue;
 
+        if (isSlantedSlab(blockType(block))) return slantedSlabHeight(block, x, z);
         const heights = blockBoxes(block)
           .filter(box => x >= box.minX && x <= box.maxX && z >= box.minZ && z <= box.maxZ)
           .map(box => box.maxY);
@@ -3989,7 +4154,7 @@
       const minZ = Math.floor(camera.pos[2] - PLAYER_HALF_WIDTH);
       const maxZ = Math.floor(camera.pos[2] + PLAYER_HALF_WIDTH);
       const minY = Math.floor(camera.pos[1] + 0.001);
-      const maxY = Math.floor(camera.pos[1] + PLAYER_HEIGHT - 0.001);
+      const maxY = Math.floor(camera.pos[1] + postureHeight(playerPosture) - 0.001);
 
       for (let x = minX; x <= maxX; x++) {
         for (let y = minY; y <= maxY; y++) {
@@ -4002,7 +4167,91 @@
       return false;
     }
 
-    function tryHorizontalMove(dx, dz) {
+    function ladderClimbFactor(dx, dz) {
+      const minX = Math.floor(camera.pos[0] - PLAYER_HALF_WIDTH);
+      const maxX = Math.floor(camera.pos[0] + PLAYER_HALF_WIDTH);
+      const minZ = Math.floor(camera.pos[2] - PLAYER_HALF_WIDTH);
+      const maxZ = Math.floor(camera.pos[2] + PLAYER_HALF_WIDTH);
+      const minY = Math.floor(camera.pos[1] + 1e-6);
+      const maxY = Math.floor(camera.pos[1] + postureHeight(playerPosture) - 1e-6);
+      let factor = 0;
+      for (let x = minX; x <= maxX; x++) {
+        for (let y = minY; y <= maxY; y++) {
+          for (let z = minZ; z <= maxZ; z++) {
+            const block = getBlock(x, y, z);
+            if (blockType(block) !== "ladder" ||
+                !playerOverlapsBlock(...camera.pos, block)) continue;
+            const [outX, outZ] = ladderDirection(block.color);
+            factor = Math.max(factor, -(dx * outX + dz * outZ));
+          }
+        }
+      }
+      return factor;
+    }
+
+    function updatePosture() {
+      const active = !inventoryOpen && !chestOpen;
+      const crawl = active && (keys.KeyX || touchCrawl || gamepadCrawl);
+      const crouch = active && (keys.ShiftLeft || keys.ShiftRight || touchCrouch || gamepadCrouch);
+      const choices = crawl ? ["crawl"] : crouch ? ["crouch", "crawl"] : ["stand", "crouch", "crawl"];
+      for (const posture of choices) {
+        if (postureHeight(posture) <= postureHeight(playerPosture) ||
+            !findOverlappingBlock(...camera.pos, postureHeight(posture))) {
+          playerPosture = posture;
+          break;
+        }
+      }
+    }
+
+    // Players use a smaller circular footprint so two can pass in a one-block corridor.
+    const PLAYER_SEPARATION = 0.4;
+
+    function overlappingPlayer(x, y, z, position) {
+      return position && y < position.y + postureHeight(position.posture) &&
+        y + postureHeight(playerPosture) > position.y &&
+        Math.hypot(x - position.x, z - position.z) < PLAYER_SEPARATION - 1e-6;
+    }
+
+    function separatePlayers() {
+      for (const [id, position] of remotePlayers) {
+        if (!overlappingPlayer(...camera.pos, position)) continue;
+        const dx = camera.pos[0] - position.x;
+        const dz = camera.pos[2] - position.z;
+        const length = Math.hypot(dx, dz);
+        const sign = localPlayerId < id ? -1 : 1;
+        const directions = length > 1e-6
+          ? [[dx / length, dz / length], [sign, 0], [0, sign], [-sign, 0], [0, -sign]]
+          : [[sign, 0], [0, sign], [-sign, 0], [0, -sign]];
+        for (const [nx, nz] of directions) {
+          const x = position.x + nx * PLAYER_SEPARATION;
+          const z = position.z + nz * PLAYER_SEPARATION;
+          if (!findOverlappingBlock(x, camera.pos[1], z) &&
+              [...remotePlayers.values()].every(other => !overlappingPlayer(x, camera.pos[1], z, other))) {
+            camera.pos[0] = x;
+            camera.pos[2] = z;
+            break;
+          }
+        }
+        if (!overlappingPlayer(...camera.pos, position)) continue;
+        // When neither player can move a full diameter, let both make room.
+        for (const [nx, nz] of directions) {
+          const step = Math.min(0.2, PLAYER_SEPARATION - length);
+          const x = camera.pos[0] + nx * step;
+          const z = camera.pos[2] + nz * step;
+          if (Math.hypot(x - position.x, z - position.z) <= length + 1e-6 ||
+              findOverlappingBlock(x, camera.pos[1], z)) continue;
+          if ([...remotePlayers.entries()].some(([otherId, other]) => otherId !== id &&
+              overlappingPlayer(x, camera.pos[1], z, other) &&
+              Math.hypot(x - other.x, z - other.z) <
+                Math.hypot(camera.pos[0] - other.x, camera.pos[2] - other.z) - 1e-6)) continue;
+          camera.pos[0] = x;
+          camera.pos[2] = z;
+          break;
+        }
+      }
+    }
+
+    function tryHorizontalMove(dx, dz, pushPlayers = true, preventFall = false) {
       const nextX = camera.pos[0] + dx;
       const nextZ = camera.pos[2] + dz;
       const support = playerSupportHeight(nextX, nextZ, camera.pos[1]);
@@ -4011,6 +4260,8 @@
 
       if (camera.grounded) {
         const rise = support - camera.pos[1];
+
+        if (preventFall && rise < -0.001) return;
 
         // Permit one-block steps with only a floating-point tolerance.
         if (rise > MAX_STEP_HEIGHT + 1e-9) return;
@@ -4026,6 +4277,32 @@
 
       if (findOverlappingBlock(nextX, nextY, nextZ)) return;
 
+      for (const [id, position] of remotePlayers) {
+        if (!overlappingPlayer(nextX, nextY, nextZ, position)) continue;
+        const before = Math.hypot(camera.pos[0] - position.x, camera.pos[2] - position.z);
+        const after = Math.hypot(nextX - position.x, nextZ - position.z);
+        if (after >= before - 1e-6 && before < PLAYER_SEPARATION) continue;
+
+        if (pushPlayers && worldSocket?.readyState === WebSocket.OPEN &&
+            performance.now() - (lastPlayerPush.get(id) ?? -Infinity) >= 50) {
+          let nx = position.x - nextX;
+          let nz = position.z - nextZ;
+          let length = Math.hypot(nx, nz);
+          if (length < 1e-6) {
+            nx = dx;
+            nz = dz;
+            length = Math.hypot(nx, nz);
+          }
+          if (length > 0) {
+            const amount = Math.min(0.349, PLAYER_SEPARATION - after + 0.03);
+            worldSocket.send(JSON.stringify({ type: "push", target_id: id,
+              displacement: [nx / length * amount, nz / length * amount] }));
+            lastPlayerPush.set(id, performance.now());
+          }
+        }
+        return;
+      }
+
       camera.pos[0] = nextX;
       camera.pos[1] = nextY;
       camera.pos[2] = nextZ;
@@ -4033,6 +4310,17 @@
     }
 
     function updatePhysics(dt) {
+      updatePosture();
+      separatePlayers();
+      const knockbackDistance = Math.hypot(...knockbackVelocity) * dt;
+      const knockbackSteps = Math.max(1, Math.ceil(knockbackDistance / 0.1));
+      for (let i = 0; i < knockbackSteps; i++) {
+        tryHorizontalMove(knockbackVelocity[0] * dt / knockbackSteps, 0);
+        tryHorizontalMove(0, knockbackVelocity[1] * dt / knockbackSteps);
+      }
+      const damping = Math.exp(-7 * dt);
+      knockbackVelocity[0] *= damping;
+      knockbackVelocity[1] *= damping;
       if (inventoryOpen || chestOpen) return;
 
       let forward = 0;
@@ -4047,6 +4335,7 @@
       sideways += gamepadMoveX + touchMoveX;
 
       const inputLength = Math.hypot(forward, sideways);
+      let climbFactor = 0;
 
       if (inputLength > 0) {
         const divisor = Math.max(1, inputLength);
@@ -4054,7 +4343,8 @@
         sideways /= divisor;
 
         const yaw = camera.rot[1];
-        const distance = MOVE_SPEED * (playerInWater() ? 0.62 : 1) * dt;
+        const distance = MOVE_SPEED * (playerPosture === "crouch" ? 0.3 : 1) *
+          (playerInWater() ? 0.62 : 1) * dt;
 
         const dx = (
           Math.sin(yaw) * forward +
@@ -4066,18 +4356,28 @@
           Math.sin(yaw) * sideways
         ) * distance;
 
-        tryHorizontalMove(dx, 0);
-        tryHorizontalMove(0, dz);
+        const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.1));
+        for (let i = 0; i < steps; i++) {
+          tryHorizontalMove(dx / steps, 0, true, playerPosture === "crouch");
+          tryHorizontalMove(0, dz / steps, true, playerPosture === "crouch");
+        }
+        if (distance > 0) climbFactor = ladderClimbFactor(dx / distance, dz / distance);
       }
 
-      if (jumpRequested && camera.grounded) {
+      if (jumpRequested && camera.grounded && playerPosture !== "crawl") {
         camera.velocityY = JUMP_SPEED;
         camera.grounded = false;
       }
       jumpRequested = false;
 
       const previousFeet = camera.pos[1];
-      camera.velocityY -= GRAVITY * dt;
+      if (climbFactor > 0) {
+        camera.velocityY = LADDER_CLIMB_SPEED * climbFactor;
+      } else {
+        if (camera.climbingLadder && camera.velocityY > 0) camera.velocityY = 0;
+        camera.velocityY -= GRAVITY * dt;
+      }
+      camera.climbingLadder = climbFactor > 0;
       camera.pos[1] += camera.velocityY * dt;
       camera.grounded = false;
 
@@ -4094,13 +4394,13 @@
         camera.grounded = true;
       }
 
-      // Ceiling collision uses the same 1.7-block player height.
+      const height = postureHeight(playerPosture);
       const minX = Math.floor(camera.pos[0] - PLAYER_HALF_WIDTH);
       const maxX = Math.floor(camera.pos[0] + PLAYER_HALF_WIDTH);
       const minZ = Math.floor(camera.pos[2] - PLAYER_HALF_WIDTH);
       const maxZ = Math.floor(camera.pos[2] + PLAYER_HALF_WIDTH);
       const minY = Math.floor(camera.pos[1] - 1);
-      const maxY = Math.floor(camera.pos[1] + PLAYER_HEIGHT + 1);
+      const maxY = Math.floor(camera.pos[1] + height + 1);
 
       for (let x = minX; x <= maxX; x++) {
         for (let z = minZ; z <= maxZ; z++) {
@@ -4115,11 +4415,11 @@
                 camera.pos[2] + PLAYER_HALF_WIDTH > bounds.minZ &&
                 camera.pos[2] - PLAYER_HALF_WIDTH < bounds.maxZ;
               if (!horizontalOverlap) continue;
-              const previousHead = previousFeet + PLAYER_HEIGHT;
-              const currentHead = camera.pos[1] + PLAYER_HEIGHT;
+              const previousHead = previousFeet + height;
+              const currentHead = camera.pos[1] + height;
               if (camera.velocityY > 0 && previousHead <= bounds.minY + 0.02 &&
                   currentHead > bounds.minY) {
-                camera.pos[1] = bounds.minY - PLAYER_HEIGHT;
+                camera.pos[1] = bounds.minY - height;
                 camera.velocityY = 0;
               }
             }
@@ -4212,7 +4512,8 @@
       }
 
       if ([
-        "Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"
+        "Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight",
+        "ShiftLeft", "ShiftRight", "KeyX", "KeyW", "KeyA", "KeyS", "KeyD"
       ].includes(event.code)) {
         event.preventDefault();
       }
@@ -4383,6 +4684,10 @@
 
         if (action === "jump") {
           jumpRequested = true;
+        } else if (action === "crouch") {
+          touchCrouch = true;
+        } else if (action === "crawl") {
+          touchCrawl = true;
         } else if (action === "mine") {
           startMining("touch");
         } else if (action === "place") {
@@ -4392,16 +4697,22 @@
         }
       });
 
-      function release(event) {
-        if (event.pointerId !== activePointerId) return;
-
+      function reset() {
         activePointerId = null;
         if (action === "mine") stopMining("touch");
+        if (action === "crouch") touchCrouch = false;
+        if (action === "crawl") touchCrawl = false;
+      }
+
+      function release(event) {
+        if (event.pointerId !== activePointerId) return;
+        reset();
       }
 
       button.addEventListener("pointerup", release);
       button.addEventListener("pointercancel", release);
       button.addEventListener("lostpointercapture", release);
+      touchJoystickResets.add(reset);
     }
 
     document.querySelectorAll("[data-touch-action]").forEach(button => {
@@ -4479,6 +4790,7 @@
       if (!navigator.getGamepads) {
         controllerStatus.textContent = " · Controller API unavailable";
         gamepadMoveX = gamepadMoveY = gamepadLookX = gamepadLookY = 0;
+        gamepadCrouch = gamepadCrawl = false;
         return;
       }
 
@@ -4493,6 +4805,7 @@
 
       if (!gamepad) {
         gamepadMoveX = gamepadMoveY = gamepadLookX = gamepadLookY = 0;
+        gamepadCrouch = gamepadCrawl = false;
         controllerStatus.textContent = " · Controller: not connected";
         clearGamepadPressedState();
         stopMining("gamepad");
@@ -4514,6 +4827,8 @@
       const nextSlot = button(3);
       const mine = button(4) || button(6);
       const place = button(5) || button(7);
+      gamepadCrouch = button(10) && !inventoryOpen && !chestOpen;
+      gamepadCrawl = button(11) && !inventoryOpen && !chestOpen;
       const dpadUp = button(12);
       const dpadDown = button(13);
       const dpadLeft = button(14);
@@ -4581,6 +4896,7 @@
     window.addEventListener("gamepaddisconnected", () => {
       controllerStatus.textContent = " · Controller: not connected";
       gamepadMoveX = gamepadMoveY = gamepadLookX = gamepadLookY = 0;
+      gamepadCrouch = gamepadCrawl = false;
       clearGamepadPressedState();
       stopMining("gamepad");
     });
@@ -4632,11 +4948,31 @@
         if (message.type === "player_left") {
           remotePlayers.delete(message.player_id);
           remotePlayerNames.delete(message.player_id);
+          lastPlayerPush.delete(message.player_id);
           return;
         }
 
         if (message.type === "damage" && Number.isFinite(message.amount)) {
-          takeDamage(Math.max(0, Math.min(20, message.amount)), true);
+          if (takeDamage(Math.max(0, Math.min(20, message.amount)), true) &&
+              validHorizontalImpulse(message.knockback, 8)) {
+            knockbackVelocity[0] = message.knockback[0];
+            knockbackVelocity[1] = message.knockback[1];
+          }
+          return;
+        }
+
+        if (message.type === "push" && validHorizontalImpulse(message.displacement, 0.35)) {
+          const source = remotePlayers.get(message.source_id);
+          if (source && Math.abs(camera.pos[1] - source.y) < PLAYER_HEIGHT &&
+              Math.hypot(camera.pos[0] - source.x, camera.pos[2] - source.z) < 1.2) {
+            const [dx, dz] = message.displacement;
+            const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.1));
+            for (let i = 0; i < steps; i++) {
+              tryHorizontalMove(dx / steps, 0, false);
+              tryHorizontalMove(0, dz / steps, false);
+            }
+            sendPlayerPosition();
+          }
           return;
         }
 

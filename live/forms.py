@@ -73,7 +73,7 @@ class NameCameraForm(forms.ModelForm):
         import datetime
         super(NameCameraForm, self).__init__(*args, **kwargs)
 #        self.fields['echo_cancellation'].initial = self.instance.echo_cancellation
-        self.fields['use_websocket'].initial = self.instance.use_websocket
+#        self.fields['use_websocket'].initial = self.instance.use_websocket
         self.fields['compress_video'].initial = self.instance.compress_video
         from feed.middleware import get_current_request
         r = get_current_request()
@@ -141,7 +141,7 @@ class NameCameraForm(forms.ModelForm):
         self.fields['speech_only'].label = translate(r, 'Require speech for recording?', src='en')
         self.fields['mimetype'].label = translate(r, 'Camera mimetype', src='en')
         self.fields['width'].label = translate(r, 'Video resolution', src='en')
-        self.fields['use_websocket'].label = translate(r, 'Use a websocket?', src='en')
+#        self.fields['use_websocket'].label = translate(r, 'Use a websocket?', src='en')
         self.fields['compress_video'].label = translate(r, 'Enable zip compression?', src='en')
         self.fields['adjust_pitch'].label = translate(r, 'Adjust video pitch as specified in vendor settings?', src='en')
         self.fields['animate_video'].label = translate(r, 'Animate the video with AnimeGAN? (GPU required)', src='en')
@@ -228,7 +228,7 @@ class NameCameraForm(forms.ModelForm):
 
     class Meta:
         model = VideoCamera
-        fields = ('upload', 'broadcast', 'podcast', 'broadcast_youtube', 'title', 'category', 'privacy_status', 'upload_email', 'upload_playlist', 'podcast_show_id', 'description', 'tags', 'prompt', 'video_length_minutes', 'name', 'mimetype', 'rotation', 'width', 'framerate', 'microphone', 'use_websocket', 'compress_video', 'censor_video', 'server_moderation', 'censor_audio', 'adjust_pitch', 'mirror', 'bucket', 'animate_video', 'short_mode', 'speech_only', 'embed_logo', 'live', 'recording')
+        fields = ('upload', 'broadcast', 'podcast', 'broadcast_youtube', 'title', 'category', 'privacy_status', 'upload_email', 'upload_playlist', 'podcast_show_id', 'description', 'tags', 'prompt', 'video_length_minutes', 'name', 'mimetype', 'rotation', 'width', 'framerate', 'microphone', 'compress_video', 'censor_video', 'server_moderation', 'censor_audio', 'adjust_pitch', 'mirror', 'bucket', 'animate_video', 'short_mode', 'speech_only', 'embed_logo', 'live', 'recording')
 
 # 'vad_mode',
 

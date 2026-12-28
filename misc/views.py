@@ -83,7 +83,7 @@ def map(request):
     coords = np.array(latlngs)
     # Haversine metric requires radians:
     kms_per_radian = 6371.0088
-    epsilon = 50 / kms_per_radian # 50km radius
+    epsilon = 100 / kms_per_radian # 100km radius
     db = DBSCAN(eps=epsilon, min_samples=2, algorithm='ball_tree', metric='haversine').fit(np.radians(coords))
     labels = db.labels_
     groups = {}

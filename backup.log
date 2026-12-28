@@ -1,4 +1,4 @@
-7
+1
 12
 https://github.com/lotteharper/lotteharper.git
 6s/GIT_REPO.*/GIT_REPO="https:\/\/github.com\/lotteharper\/lotteharper.git"/g
@@ -17,8 +17,10 @@ tensorrt-cu12
 tensorrt-cu12-bindings
 tensorrt-cu12-libs
 Reinitialized existing Git repository in /home/team/lotteh/.git/
-[main 73264ad] open source
- 31 files changed, 435 insertions(+), 465 deletions(-)
+[main 72b9f43] open source
+ 37 files changed, 2722 insertions(+), 2553 deletions(-)
+ delete mode 100755 game/consumers.py.old
+ mode change 100755 => 100644 payments/views.py
 branch 'main' set up to track 'originlab/main'.
 sending incremental file list
 ./
